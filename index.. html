@@ -1,0 +1,2452 @@
+```html
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TodoPopi — Generador de Facturas</title>
+
+    <!-- Tailwind CSS para la interfaz de edición y diseño adaptable -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Montserrat (títulos y textos limpios), Inter (UI), Satisfy (logo TodoPopi), Caveat (firma manuscrita) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Inter:wght@400;500;600;700&family=Montserrat:wght@400;500;600;700;800;900&family=Satisfy&display=swap" rel="stylesheet">
+
+    <!-- Librerías para exportación de imagen (PNG/JPG) y PDF en alta resolución -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* =========================================================
+           ESTILOS BASE Y VARIABLES DEL DISEÑO DE FACTURA TODOPOPI
+           ========================================================= */
+        :root {
+            --brand-green: #2f4b1d;
+            --brand-green-accent: #476c28;
+            --brand-dark: #0a0a0a;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f0;
+            color: #1f2937;
+            overflow-x: hidden;
+        }
+
+        /* Tipografías específicas dentro de la hoja de factura */
+        .invoice-font {
+            font-family: 'Montserrat', sans-serif;
+        }
+
+        .logo-script-font {
+            font-family: 'Satisfy', cursive;
+        }
+
+        .handwritten-font {
+            font-family: 'Caveat', cursive;
+        }
+
+        /* Hoja maestra de la factura: ancho lógico fijo de 800px para proporción exacta */
+        .invoice-sheet {
+            width: 800px;
+            min-height: 1090px;
+            background-color: #ffffff;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            box-sizing: border-box;
+            overflow: hidden;
+            color: #161616;
+            font-family: 'Montserrat', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Sombra realista solo en vista previa en pantalla */
+        .invoice-preview-shadow {
+            box-shadow: 0 20px 50px -12px rgba(20, 35, 15, 0.25), 0 0 0 1px rgba(0, 0, 0, 0.06);
+        }
+
+        /* Contenedor de caracteres curvos del logo */
+        .arc-char {
+            position: absolute;
+            display: inline-block;
+            transform-origin: center center;
+            line-height: 1;
+            white-space: pre;
+            pointer-events: none;
+            user-select: none;
+        }
+
+        /* Estilo de texto principal del logo TodoPopi con contorno oscuro para máxima legibilidad sobre la ilustración */
+        .todopopi-wordmark {
+            font-family: 'Satisfy', cursive;
+            color: #ffffff;
+            text-shadow:
+                -2px -2px 0 #0a0a0a,
+                 2px -2px 0 #0a0a0a,
+                -2px  2px 0 #0a0a0a,
+                 2px  2px 0 #0a0a0a,
+                 0px  3px 8px rgba(0, 0, 0, 0.85);
+            letter-spacing: -0.5px;
+        }
+
+        /* Tabla de productos con bordes limpios y esquinas redondeadas idénticas a la referencia */
+        .invoice-table-wrapper {
+            border: 1.5px solid #8f968d;
+            border-radius: 14px;
+            overflow: hidden;
+            background: #ffffff;
+        }
+
+        .invoice-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+
+        .invoice-table th {
+            background-color: var(--brand-green);
+            color: #ffffff;
+            font-weight: 600;
+            font-size: 12.5px;
+            letter-spacing: 0.3px;
+            text-transform: uppercase;
+            padding: 13px 8px;
+            text-align: center;
+            border-right: 1px solid rgba(255, 255, 255, 0.45);
+            line-height: 1.25;
+        }
+
+        .invoice-table th:last-child {
+            border-right: none;
+        }
+
+        .invoice-table td {
+            padding: 16px 10px;
+            vertical-align: middle;
+            border-top: 1.2px solid #9ba199;
+            border-right: 1.2px solid #9ba199;
+            background-color: #ffffff;
+        }
+
+        .invoice-table tbody tr:first-child td {
+            border-top: none;
+        }
+
+        .invoice-table td:last-child {
+            border-right: none;
+        }
+
+        /* Barra inferior personalizada para scroll del editor */
+        .custom-scroll::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        .custom-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5c7;
+            border-radius: 999px;
+        }
+        .custom-scroll::-webkit-scrollbar-thumb:hover {
+            background: #9db097;
+        }
+
+        /* Estilos exclusivos de impresión para imprimir únicamente la factura perfecta */
+        @media print {
+            @page {
+                size: A4 portrait;
+                margin: 0;
+            }
+            body {
+                background: #ffffff !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .no-print {
+                display: none !important;
+            }
+            #print-mount {
+                display: block !important;
+                position: static !important;
+                width: 100% !important;
+            }
+            .invoice-sheet {
+                width: 210mm !important;
+                min-height: 297mm !important;
+                box-shadow: none !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- =========================================================
+         BARRA SUPERIOR DE NAVEGACIÓN Y ACCIONES DE EXPORTACIÓN
+         ========================================================= -->
+    <header class="no-print sticky top-0 z-30 bg-[#141f0e] text-white shadow-lg border-b border-[#2f4b1d]">
+        <div class="max-w-[1600px] mx-auto px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+            <!-- Identidad de la app -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-[#2f4b1d] border border-[#5f8d38] flex items-center justify-center shadow-inner shrink-0">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                        <polyline points="14 2 14 8 20 8"></polyline>
+                        <line x1="8" y1="13" x2="16" y2="13"></line>
+                        <line x1="8" y1="17" x2="13" y2="17"></line>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="font-bold text-sm sm:text-base leading-tight tracking-tight flex items-center gap-1.5">
+                        <span class="logo-script-font text-lg sm:text-xl text-[#b7e28a]">TodoPopi</span>
+                        <span class="text-xs sm:text-sm font-semibold text-white/90">Facturador</span>
+                    </h1>
+                    <p class="text-[11px] text-white/60 hidden sm:block">Genera y exporta tus facturas con tu diseño exacto</p>
+                </div>
+            </div>
+
+            <!-- Botones de acción rápida -->
+            <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <button id="btn-new-invoice" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer" title="Crear nueva factura con número consecutivo">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                    <span class="hidden md:inline">Nueva</span>
+                </button>
+
+                <button id="btn-save-history" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium transition flex items-center gap-1.5 cursor-pointer" title="Guardar en historial local">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>
+                    <span class="hidden md:inline">Guardar</span>
+                </button>
+
+                <button id="btn-export-png" type="button" class="px-3 sm:px-3.5 py-2 rounded-xl bg-[#477328] hover:bg-[#568932] text-white text-xs font-semibold shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                    <span>PNG</span>
+                </button>
+
+                <button id="btn-export-jpg" type="button" class="px-2.5 sm:px-3 py-2 rounded-xl bg-[#2f4b1d] hover:bg-[#3e6126] border border-[#5f8d38]/60 text-white text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer">
+                    <span>JPG</span>
+                </button>
+
+                <button id="btn-export-pdf" type="button" class="px-3 sm:px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-bold shadow transition flex items-center gap-1.5 cursor-pointer">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    <span>PDF</span>
+                </button>
+
+                <button id="btn-print" type="button" class="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition cursor-pointer hidden sm:flex items-center justify-center" title="Imprimir factura">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"></polyline><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path><rect x="6" y="14" width="12" height="8"></rect></svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Selector móvil: alternar entre Editor y Vista Previa en pantallas pequeñas -->
+        <div class="lg:hidden grid grid-cols-2 border-t border-white/10 bg-[#1a2912]">
+            <button id="mobile-tab-editor" type="button" class="py-2.5 text-xs font-semibold text-white border-b-2 border-[#8bc34a] flex items-center justify-center gap-1.5">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                Editar Factura
+            </button>
+            <button id="mobile-tab-preview" type="button" class="py-2.5 text-xs font-semibold text-white/65 border-b-2 border-transparent flex items-center justify-center gap-1.5">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                Vista Previa Exacta
+            </button>
+        </div>
+    </header>
+
+    <!-- =========================================================
+         CONTENIDO PRINCIPAL: PANEL EDITOR (IZQ) + VISTA PREVIA (DER)
+         ========================================================= -->
+    <main class="no-print flex-1 max-w-[1600px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-0 lg:gap-5 p-0 lg:p-5">
+
+        <!-- COLUMNA IZQUIERDA: PANEL DE EDICIÓN COMPLETO -->
+        <section id="editor-panel" class="lg:col-span-5 xl:col-span-5 bg-white lg:rounded-2xl lg:shadow-sm lg:border border-stone-200 flex flex-col lg:max-h-[calc(100vh-105px)] overflow-hidden">
+
+            <!-- Pestañas internas del editor -->
+            <div class="grid grid-cols-4 border-b border-stone-200 bg-stone-50/90 p-1.5 gap-1 shrink-0">
+                <button data-tab="datos" type="button" class="editor-tab-btn py-2 px-1.5 rounded-xl text-xs font-semibold bg-[#2f4b1d] text-white shadow-sm transition cursor-pointer">
+                    Cliente
+                </button>
+                <button data-tab="productos" type="button" class="editor-tab-btn py-2 px-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-200/70 transition cursor-pointer">
+                    Productos
+                </button>
+                <button data-tab="negocio" type="button" class="editor-tab-btn py-2 px-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-200/70 transition cursor-pointer">
+                    Negocio
+                </button>
+                <button data-tab="historial" type="button" class="editor-tab-btn py-2 px-1.5 rounded-xl text-xs font-semibold text-stone-600 hover:bg-stone-200/70 transition cursor-pointer flex items-center justify-center gap-1">
+                    Historial
+                    <span id="history-count-badge" class="text-[10px] px-1.5 py-0.2 rounded-full bg-stone-200 text-stone-700 font-bold">0</span>
+                </button>
+            </div>
+
+            <!-- Cuerpo desplazable de las pestañas -->
+            <div class="flex-1 overflow-y-auto custom-scroll p-4 sm:p-5 space-y-5">
+
+                <!-- PESTAÑA 1: DATOS DE FACTURA Y CLIENTE -->
+                <div id="tab-datos" class="editor-tab-content space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-stone-800 uppercase tracking-wide">Encabezado y Cliente</h2>
+                        <span class="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full font-medium">Actualización en vivo</span>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Tipo de Documento</label>
+                            <select id="input-doc-type" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                                <option value="FACTURA">FACTURA</option>
+                                <option value="COTIZACIÓN">COTIZACIÓN</option>
+                                <option value="RECIBO">RECIBO</option>
+                                <option value="PEDIDO">PEDIDO</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Etiqueta del Número</label>
+                            <input id="input-doc-num-label" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="FACTURA NO.:">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Nombre del Cliente</label>
+                            <input id="input-client-name" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="Ej: Motoprestamo Saulo">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Ubicación / Dirección</label>
+                            <input id="input-client-location" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="Ej: San Cristóbal, R.D.">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Fecha</label>
+                            <input id="input-date" type="date" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                            <p id="formatted-date-hint" class="text-[11px] text-stone-500 mt-1">Se mostrará como: 14 de mayo del 2026</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1 flex items-center justify-between">
+                                <span>Número de Factura</span>
+                                <button id="btn-auto-number" type="button" class="text-[11px] text-[#2f4b1d] hover:underline font-semibold cursor-pointer">Auto-generar</button>
+                            </label>
+                            <input id="input-invoice-no" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="2026-0514-001">
+                        </div>
+                    </div>
+
+                    <hr class="border-stone-200">
+
+                    <div class="space-y-3">
+                        <h3 class="text-xs font-bold text-stone-700 uppercase tracking-wide">Texto de Saludo / Introducción</h3>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Línea 1</label>
+                            <input id="input-greeting-1" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Línea 2</label>
+                            <input id="input-greeting-2" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                    </div>
+
+                    <hr class="border-stone-200">
+
+                    <!-- Condiciones e Incluye -->
+                    <div class="space-y-3">
+                        <h3 class="text-xs font-bold text-stone-700 uppercase tracking-wide">Condiciones y Garantía (Parte Inferior)</h3>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Condiciones (una por línea)</label>
+                            <textarea id="input-conditions" rows="3" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Mensaje de agradecimiento (letra cursiva)</label>
+                            <input id="input-thankyou" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Recuadro "INCLUYE"</label>
+                            <textarea id="input-includes" rows="2" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-stone-600 mb-1">Frase destacada en "INCLUYE"</label>
+                            <input id="input-includes-slogan" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PESTAÑA 2: PRODUCTOS Y CÁLCULOS -->
+                <div id="tab-productos" class="editor-tab-content hidden space-y-4">
+                    <div class="flex items-center justify-between gap-2">
+                        <h2 class="text-sm font-bold text-stone-800 uppercase tracking-wide">Productos Solicitados</h2>
+                        <button id="btn-add-item" type="button" class="px-3 py-1.5 rounded-xl bg-[#2f4b1d] hover:bg-[#3f6327] text-white text-xs font-semibold flex items-center gap-1 shadow-sm transition cursor-pointer">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                            Agregar Línea
+                        </button>
+                    </div>
+
+                    <!-- Catálogo rápido de picadera -->
+                    <div class="bg-[#f4f8f1] border border-[#d6e4cd] rounded-xl p-3">
+                        <p class="text-[11px] font-bold text-[#2f4b1d] uppercase tracking-wider mb-2">Agregar rápido del menú TodoPopi:</p>
+                        <div id="quick-catalog-buttons" class="flex flex-wrap gap-1.5">
+                            <!-- Generado dinámicamente por JS -->
+                        </div>
+                    </div>
+
+                    <!-- Lista editable de productos -->
+                    <div id="items-editor-list" class="space-y-3">
+                        <!-- Filas de productos generadas por JS -->
+                    </div>
+
+                    <!-- Ajustes opcionales (Envío, Descuento, ITBIS) -->
+                    <div class="bg-stone-50 border border-stone-200 rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-xs font-bold text-stone-700 uppercase tracking-wide">Cargos / Descuentos Opcionales</h3>
+                            <span class="text-[11px] text-stone-500">Si es 0, se oculta</span>
+                        </div>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 mb-1">Envío / Delivery</label>
+                                <input id="input-delivery" type="number" min="0" step="10" class="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 mb-1">Descuento</label>
+                                <input id="input-discount" type="number" min="0" step="10" class="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-stone-600 mb-1">ITBIS (%)</label>
+                                <input id="input-tax" type="number" min="0" max="100" step="1" class="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                            </div>
+                        </div>
+                        <div class="flex items-center justify-between pt-2 border-t border-stone-200">
+                            <span class="text-xs font-bold text-stone-700">TOTAL GENERAL CALCULADO:</span>
+                            <span id="editor-total-display" class="text-base font-extrabold text-[#2f4b1d]">RD$2,055.00</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PESTAÑA 3: IDENTIDAD DEL NEGOCIO Y DISEÑO -->
+                <div id="tab-negocio" class="editor-tab-content hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-stone-800 uppercase tracking-wide">Marca, Logo y Contacto</h2>
+                        <button id="btn-reset-brand" type="button" class="text-[11px] text-rose-700 hover:underline font-semibold cursor-pointer">Restaurar TodoPopi</button>
+                    </div>
+
+                    <!-- Opción de subir logo propio o usar el logo ilustrado de TodoPopi -->
+                    <div class="bg-[#f4f8f1] border border-[#d6e4cd] rounded-xl p-3.5 space-y-2.5">
+                        <label class="block text-xs font-bold text-[#2f4b1d]">Logo del Encabezado</label>
+                        <p class="text-[11px] text-stone-600">Por defecto incluye el emblema ilustrado de TodoPopi con teléfonos curvos. También puedes subir tu archivo PNG/JPG original si lo prefieres.</p>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <label class="px-3 py-1.5 rounded-lg bg-[#2f4b1d] hover:bg-[#3f6327] text-white text-xs font-semibold cursor-pointer transition">
+                                Subir Logo Propio
+                                <input id="input-custom-logo" type="file" accept="image/*" class="hidden">
+                            </label>
+                            <button id="btn-clear-custom-logo" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-stone-300 hover:bg-stone-100 text-stone-700 text-xs font-semibold cursor-pointer hidden">
+                                Usar Logo TodoPopi Integrado
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Nombre de Marca (Logo)</label>
+                            <input id="input-brand-name" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Moneda</label>
+                            <select id="input-currency" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                                <option value="RD$">RD$ (Peso Dominicano)</option>
+                                <option value="US$">US$ (Dólar)</option>
+                                <option value="$">$ (Genérico)</option>
+                                <option value="€">€ (Euro)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Eslogan Superior (Arco)</label>
+                            <input id="input-arc-top" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Eslogan Inferior (Arco)</label>
+                            <input id="input-arc-bottom" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Teléfono 1</label>
+                            <input id="input-phone-1" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Teléfono 2</label>
+                            <input id="input-phone-2" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Instagram / Red Social</label>
+                            <input id="input-instagram" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Color Principal de Marca</label>
+                            <div class="flex items-center gap-2">
+                                <input id="input-brand-color" type="color" class="w-11 h-10 rounded-lg border border-stone-300 cursor-pointer p-0.5">
+                                <span id="brand-color-hex" class="text-xs font-mono text-stone-600">#2f4b1d</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Ubicación (Pie de página)</label>
+                            <input id="input-footer-location" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-stone-600 mb-1">Frase del Pie de página</label>
+                            <input id="input-footer-tagline" type="text" class="w-full rounded-xl border border-stone-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PESTAÑA 4: HISTORIAL DE FACTURAS GUARDADAS -->
+                <div id="tab-historial" class="editor-tab-content hidden space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h2 class="text-sm font-bold text-stone-800 uppercase tracking-wide">Historial Local</h2>
+                        <button id="btn-save-history-2" type="button" class="px-3 py-1.5 rounded-xl bg-[#2f4b1d] hover:bg-[#3f6327] text-white text-xs font-semibold cursor-pointer">
+                            + Guardar Actual
+                        </button>
+                    </div>
+                    <p class="text-xs text-stone-500">Tus facturas guardadas se almacenan en este navegador para que puedas recargarlas, duplicarlas o re-exportarlas cuando quieras.</p>
+                    <div id="history-list" class="space-y-2.5">
+                        <!-- Lista generada dinámicamente -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- COLUMNA DERECHA: VISTA PREVIA EN TIEMPO REAL DE LA FACTURA -->
+        <section id="preview-panel" class="hidden lg:flex lg:col-span-7 xl:col-span-7 flex-col items-center bg-[#dfe6dc] lg:rounded-2xl border border-stone-300/70 p-3 sm:p-5 lg:max-h-[calc(100vh-105px)] overflow-y-auto custom-scroll">
+
+            <!-- Barra informativa sobre la vista previa -->
+            <div class="w-full max-w-[800px] flex items-center justify-between mb-3 px-1">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                    <span class="text-xs font-semibold text-stone-700">Vista previa exacta de exportación</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span id="zoom-indicator" class="text-[11px] font-mono text-stone-600 bg-white/80 px-2 py-0.5 rounded-md border border-stone-300">100%</span>
+                </div>
+            </div>
+
+            <!-- Contenedor escalable que evita scroll horizontal en móviles y tablets -->
+            <div id="preview-scale-outer" class="relative flex justify-center">
+                <div id="preview-scale-inner" style="transform-origin: top left;">
+
+                    <!-- =========================================================
+                         HOJA MAESTRA DE FACTURA TODOPOPI (800px x ~1090px)
+                         ========================================================= -->
+                    <article id="invoice-sheet" class="invoice-sheet invoice-preview-shadow">
+
+                        <!-- SECCIÓN SUPERIOR: CURVA NEGRA + LOGO (IZQ) Y TÍTULO/DATOS (DER) -->
+                        <div class="relative w-full" style="min-height: 315px;">
+
+                            <!-- Curva orgánica negra con borde verde oliva en la esquina superior izquierda -->
+                            <div class="absolute top-0 left-0" style="width: 445px; height: 325px; pointer-events: none;">
+                                <svg id="header-curve-svg" viewBox="0 0 445 325" width="445" height="325" xmlns="http://www.w3.org/2000/svg">
+                                    <!-- Capa del borde verde oliva -->
+                                    <path id="curve-border-path"
+                                          d="M 0,0 L 430,0 C 378,52 365,125 344,185 C 314,270 228,314 128,312 C 74,311 32,299 0,285 Z"
+                                          fill="#476c28" />
+                                    <!-- Capa negra interior -->
+                                    <path d="M 0,0 L 418,0 C 368,52 355,122 334,181 C 305,262 222,304 126,302 C 73,301 32,289 0,275 Z"
+                                          fill="#070707" />
+                                </svg>
+                            </div>
+
+                            <!-- CONTENEDOR DEL LOGO TODOPOPI (Emblema integrado O imagen subida) -->
+                            <div id="logo-container" class="absolute" style="top: 12px; left: 16px; width: 320px; height: 280px;">
+
+                                <!-- Opción A: Logo integrado fiel al original con textos curvos HTML (100% nítido en html2canvas) -->
+                                <div id="builtin-logo-wrapper" class="relative w-full h-full">
+                                    <!-- Círculo verde oscuro + ilustración vectorial de picadera (pastelitos, quipes, croquetas) -->
+                                    <svg viewBox="0 0 320 280" width="320" height="280" class="absolute inset-0" xmlns="http://www.w3.org/2000/svg">
+                                        <defs>
+                                            <radialGradient id="logoBgGlow" cx="50%" cy="50%" r="50%">
+                                                <stop offset="0%" stop-color="#2c1d0d"/>
+                                                <stop offset="70%" stop-color="#14100b"/>
+                                                <stop offset="100%" stop-color="#070707"/>
+                                            </radialGradient>
+                                            <linearGradient id="empGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#f8be56"/>
+                                                <stop offset="50%" stop-color="#de8b22"/>
+                                                <stop offset="100%" stop-color="#9e530e"/>
+                                            </linearGradient>
+                                            <linearGradient id="empCrust" x1="0%" y1="0%" x2="0%" y2="100%">
+                                                <stop offset="0%" stop-color="#f2b249"/>
+                                                <stop offset="100%" stop-color="#b56114"/>
+                                            </linearGradient>
+                                            <linearGradient id="quipeDark" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                <stop offset="0%" stop-color="#9b5524"/>
+                                                <stop offset="55%" stop-color="#6b3413"/>
+                                                <stop offset="100%" stop-color="#3f1c08"/>
+                                            </linearGradient>
+                                            <clipPath id="foodCircleClip">
+                                                <circle cx="160" cy="140" r="68" />
+                                            </clipPath>
+                                        </defs>
+
+                                        <!-- Aro circular verde oliva exterior del emblema -->
+                                        <circle id="logo-outer-ring" cx="160" cy="140" r="99" fill="none" stroke="#3d5e23" stroke-width="2.5" opacity="0.92"/>
+                                        <!-- Fondo cálido detrás de la picadera -->
+                                        <circle cx="160" cy="140" r="69" fill="url(#logoBgGlow)" stroke="#527a30" stroke-width="1.5"/>
+
+                                        <!-- Composición de picadera dominicana dentro del círculo -->
+                                        <g clip-path="url(#foodCircleClip)">
+                                            <!-- Pastelito superior centro -->
+                                            <g transform="translate(133, 72) rotate(-14)">
+                                                <path d="M 4,28 C 12,4 52,4 62,28 C 46,38 18,38 4,28 Z" fill="url(#empGold)" stroke="#7c3c09" stroke-width="1.5"/>
+                                                <path d="M 8,25 C 18,11 46,11 56,25" fill="none" stroke="#fde094" stroke-width="2" stroke-dasharray="4 3" opacity="0.75"/>
+                                            </g>
+                                            <!-- Pastelito superior derecho -->
+                                            <g transform="translate(174, 82) rotate(28)">
+                                                <path d="M 2,26 C 12,4 48,4 58,26 C 42,35 16,35 2,26 Z" fill="url(#empCrust)" stroke="#7c3c09" stroke-width="1.5"/>
+                                                <path d="M 7,23 C 16,10 42,10 52,23" fill="none" stroke="#fbe09d" stroke-width="2" stroke-dasharray="4 3" opacity="0.7"/>
+                                            </g>
+                                            <!-- Quipes izquierda -->
+                                            <g transform="translate(105, 92) rotate(-25)">
+                                                <ellipse cx="18" cy="22" rx="13" ry="22" fill="url(#quipeDark)" stroke="#2e1304" stroke-width="1.4"/>
+                                                <ellipse cx="14" cy="16" rx="4" ry="8" fill="#c27a44" opacity="0.35"/>
+                                            </g>
+                                            <g transform="translate(88, 108) rotate(12)">
+                                                <ellipse cx="16" cy="20" rx="12" ry="19" fill="url(#quipeDark)" stroke="#2e1304" stroke-width="1.4"/>
+                                            </g>
+                                            <!-- Pastelito central izquierdo -->
+                                            <g transform="translate(115, 106) rotate(-8)">
+                                                <path d="M 4,30 C 14,5 56,5 66,30 C 48,41 18,41 4,30 Z" fill="url(#empGold)" stroke="#7c3c09" stroke-width="1.6"/>
+                                                <path d="M 10,27 C 20,13 48,13 58,27" fill="none" stroke="#ffe5a3" stroke-width="2" stroke-dasharray="4 3" opacity="0.8"/>
+                                            </g>
+                                            <!-- Pastelito central derecho -->
+                                            <g transform="translate(168, 114) rotate(18)">
+                                                <path d="M 4,28 C 14,4 54,4 64,28 C 46,38 18,38 4,28 Z" fill="url(#empGold)" stroke="#7c3c09" stroke-width="1.5"/>
+                                                <path d="M 9,25 C 18,12 46,12 56,25" fill="none" stroke="#ffe39d" stroke-width="2" stroke-dasharray="4 3" opacity="0.75"/>
+                                            </g>
+                                            <!-- Pastelitos inferiores -->
+                                            <g transform="translate(116, 152) rotate(168)">
+                                                <path d="M 4,28 C 14,4 54,4 64,28 C 46,38 18,38 4,28 Z" fill="url(#empCrust)" stroke="#7c3c09" stroke-width="1.5"/>
+                                            </g>
+                                            <g transform="translate(132, 162) rotate(-6)">
+                                                <path d="M 4,27 C 14,5 52,5 62,27 C 46,37 18,37 4,27 Z" fill="url(#empGold)" stroke="#7c3c09" stroke-width="1.5"/>
+                                                <path d="M 9,24 C 18,11 45,11 55,24" fill="none" stroke="#ffe5a3" stroke-width="2" stroke-dasharray="4 3" opacity="0.75"/>
+                                            </g>
+                                            <!-- Quipes y croquetas inferior derecha -->
+                                            <g transform="translate(178, 152) rotate(32)">
+                                                <ellipse cx="17" cy="21" rx="12" ry="20" fill="url(#quipeDark)" stroke="#2e1304" stroke-width="1.4"/>
+                                            </g>
+                                            <g transform="translate(160, 174) rotate(-20)">
+                                                <ellipse cx="16" cy="14" rx="15" ry="11" fill="#c96b16" stroke="#6c3407" stroke-width="1.3"/>
+                                                <ellipse cx="13" cy="11" rx="6" ry="3.5" fill="#f3b25a" opacity="0.45"/>
+                                            </g>
+                                            <!-- Sombra sutil central para resaltar el texto TodoPopi -->
+                                            <rect x="85" y="118" width="150" height="46" fill="rgba(0,0,0,0.32)" rx="16"/>
+                                        </g>
+                                    </svg>
+
+                                    <!-- Capas de texto curvo generadas por JS (teléfonos y eslogan) -->
+                                    <div id="arc-phone-top" class="absolute inset-0"></div>
+                                    <div id="arc-slogan-top" class="absolute inset-0"></div>
+                                    <div id="arc-slogan-bottom" class="absolute inset-0"></div>
+                                    <div id="arc-phone-bottom" class="absolute inset-0"></div>
+
+                                    <!-- Palabra principal TodoPopi® centrada -->
+                                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none" style="padding-top: 8px;">
+                                        <div class="relative inline-flex items-start">
+                                            <span id="preview-brand-wordmark" class="todopopi-wordmark text-[54px] leading-none">TodoPopi</span>
+                                            <span class="text-white font-bold text-[12px] ml-0.5 mt-2" style="text-shadow: 0 1px 3px #000;">®</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Opción B: Logo personalizado subido por el usuario -->
+                                <div id="custom-logo-wrapper" class="hidden w-full h-full flex items-center justify-center p-2">
+                                    <img id="custom-logo-img" src="" alt="Logo del negocio" class="max-w-full max-h-full object-contain rounded-xl">
+                                </div>
+                            </div>
+
+                            <!-- COLUMNA DERECHA DEL ENCABEZADO: TÍTULO FACTURA + CLIENTE + FECHA + NO. -->
+                            <div class="ml-auto relative z-10" style="width: 390px; padding-top: 40px; padding-right: 44px; padding-left: 20px;">
+                                <!-- Título principal FACTURA -->
+                                <h2 id="preview-doc-type" class="text-[46px] font-extrabold tracking-[2.5px] text-center text-[#0d0d0d] leading-none uppercase">
+                                    FACTURA
+                                </h2>
+
+                                <!-- Línea verde con punto a la derecha -->
+                                <div class="flex items-center mt-2.5 mb-6">
+                                    <div id="preview-title-line" class="flex-1 h-[2px]" style="background-color: var(--brand-green);"></div>
+                                    <div id="preview-title-dot" class="w-[7px] h-[7px] rounded-full shrink-0" style="background-color: var(--brand-green);"></div>
+                                </div>
+
+                                <!-- Bloque de metadatos con iconos -->
+                                <div class="space-y-4 pl-2">
+                                    <!-- Cliente -->
+                                    <div class="flex items-start gap-3.5">
+                                        <div class="mt-0.5 shrink-0">
+                                            <!-- Icono de edificio -->
+                                            <svg class="brand-icon-fill" width="32" height="32" viewBox="0 0 32 32" fill="#2f4b1d" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M5 28V6.5C5 5.67 5.67 5 6.5 5H17.5C18.33 5 19 5.67 19 6.5V13H25.5C26.33 13 27 13.67 27 14.5V28H29V30H3V28H5ZM9 9V11.5H11.5V9H9ZM13.5 9V11.5H16V9H13.5ZM9 13.5V16H11.5V13.5H9ZM13.5 13.5V16H16V13.5H13.5ZM9 18V20.5H11.5V18H9ZM13.5 18V20.5H16V18H13.5ZM11 23V28H14V23H11ZM21 16V18.5H23.5V16H21ZM21 20.5V23H23.5V20.5H21ZM21 25V28H23.5V25H21Z"/>
+                                            </svg>
+                                        </div>
+                                        <div class="leading-snug">
+                                            <div class="brand-text-color text-[13.5px] font-bold uppercase tracking-wide" style="color: var(--brand-green);">CLIENTE:</div>
+                                            <div id="preview-client-name" class="text-[15.5px] font-bold text-[#141414]">Motoprestamo Saulo</div>
+                                            <div id="preview-client-location" class="text-[14.5px] font-normal text-[#2b2b2b]">San Cristóbal, R.D.</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Fecha -->
+                                    <div class="flex items-start gap-3.5">
+                                        <div class="mt-0.5 shrink-0">
+                                            <!-- Icono de calendario -->
+                                            <svg class="brand-icon-fill" width="30" height="30" viewBox="0 0 28 28" fill="#2f4b1d" xmlns="http://www.w3.org/2000/svg">
+                                                <path d="M8 2V5H6C4.34 5 3 6.34 3 8V22C3 23.66 4.34 25 6 25H22C23.66 25 25 23.66 25 22V8C25 6.34 23.66 5 22 5H20V2H17.5V5H10.5V2H8ZM5.5 10.5H22.5V22C22.5 22.28 22.28 22.5 22 22.5H6C5.72 22.5 5.5 22.28 5.5 22V10.5ZM8 13V15.5H10.5V13H8ZM12.75 13V15.5H15.25V13H12.75ZM17.5 13V15.5H20V13H17.5ZM8 17.5V20H10.5V17.5H8ZM12.75 17.5V20H15.25V17.5H12.75ZM17.5 17.5V20H20V17.5H17.5Z"/>
+                                            </svg>
+                                        </div>
+                                        <div class="leading-snug">
+                                            <div class="brand-text-color text-[13.5px] font-bold uppercase tracking-wide" style="color: var(--brand-green);">FECHA:</div>
+                                            <div id="preview-date" class="text-[15px] font-medium text-[#1c1c1c]">14 de mayo del 2026</div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Número de Factura -->
+                                    <div class="flex items-start gap-3.5">
+                                        <div class="w-[30px] shrink-0"></div>
+                                        <div class="leading-snug">
+                                            <div id="preview-doc-num-label" class="brand-text-color text-[13.5px] font-bold uppercase tracking-wide" style="color: var(--brand-green);">FACTURA NO.:</div>
+                                            <div id="preview-invoice-no" class="text-[15.5px] font-medium text-[#1c1c1c] tracking-wide">2026-0514-001</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- CUERPO CENTRAL: SALUDO, TABLA DE PRODUCTOS, TOTAL Y TARJETAS -->
+                        <div class="px-11 pt-3 pb-6 flex-1 flex flex-col justify-between">
+                            <div>
+                                <!-- Texto introductorio -->
+                                <div class="mb-4 space-y-1 text-[14.5px] text-[#1c1c1c] font-medium leading-relaxed">
+                                    <p id="preview-greeting-1">Agradecemos la confianza en nuestros productos y servicios.</p>
+                                    <p id="preview-greeting-2">A continuación, detallamos los productos y precios solicitados:</p>
+                                </div>
+
+                                <!-- Tabla principal de productos -->
+                                <div class="invoice-table-wrapper">
+                                    <table class="invoice-table">
+                                        <thead>
+                                            <tr>
+                                                <th style="width: 15.5%;">CANTIDAD</th>
+                                                <th style="width: 30%;">PRODUCTO</th>
+                                                <th style="width: 19.5%;">PRECIO<br>POR DOCENA<br>(O UNIDAD)</th>
+                                                <th style="width: 17%;">PRECIO<br>UNITARIO</th>
+                                                <th style="width: 18%;">SUBTOTAL</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody id="preview-table-body">
+                                            <!-- Filas generadas dinámicamente por JS -->
+                                        </tbody>
+                                    </table>
+                                </div>
+
+                                <!-- Bloque de Subtotal/Envío/Descuento/ITBIS opcionales + TOTAL GENERAL pegado debajo de la tabla -->
+                                <div class="flex flex-col items-end">
+                                    <!-- Filas opcionales (solo visibles si hay envío, descuento o ITBIS) -->
+                                    <div id="preview-extras-box" class="hidden" style="width: 48%; border-left: 1.4px solid #8f968d; border-right: 1.4px solid #8f968d; background: #fafbf9;">
+                                        <!-- Renderizado dinámico -->
+                                    </div>
+
+                                    <!-- Fila TOTAL GENERAL idéntica a la imagen -->
+                                    <div class="flex items-stretch overflow-hidden" style="width: 48%; border-bottom-left-radius: 10px; border-bottom-right-radius: 10px; border: 1.4px solid #8f968d; border-top: none;">
+                                        <div id="preview-total-label-box" class="flex-1 flex items-center justify-center py-2.5 px-3 text-white font-bold text-[15px] tracking-wide uppercase" style="background-color: var(--brand-green);">
+                                            TOTAL GENERAL
+                                        </div>
+                                        <div id="preview-total-amount" class="flex items-center justify-center py-2.5 px-3 bg-white font-extrabold text-[16.5px] text-[#111111]" style="width: 37.5%;">
+                                            RD$2,055.00
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SECCIÓN INFERIOR DE 2 COLUMNAS: CONDICIONES + GRACIAS (IZQ) / INCLUYE (DER) -->
+                            <div class="grid grid-cols-12 gap-6 mt-6 items-start">
+
+                                <!-- Columna izquierda: Condiciones + Firma manuscrita -->
+                                <div class="col-span-6 flex flex-col">
+                                    <div class="rounded-2xl bg-[#f1f2f0] px-4 py-3.5 flex items-start gap-3">
+                                        <!-- Icono portapapeles con check -->
+                                        <div class="shrink-0 mt-0.5">
+                                            <svg class="brand-icon-fill" width="44" height="44" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                <rect x="8" y="9" width="24" height="31" rx="3" stroke="#2f4b1d" stroke-width="2.6" fill="none"/>
+                                                <path d="M15 9V7.5C15 6.12 16.12 5 17.5 5H22.5C23.88 5 25 6.12 25 7.5V9" stroke="#2f4b1d" stroke-width="2.6" fill="#f1f2f0"/>
+                                                <rect x="14" y="7" width="12" height="5" rx="2" fill="#2f4b1d"/>
+                                                <circle cx="14" cy="18" r="1.5" fill="#2f4b1d"/>
+                                                <line x1="18" y1="18" x2="27" y2="18" stroke="#2f4b1d" stroke-width="2.2" stroke-linecap="round"/>
+                                                <circle cx="14" cy="24" r="1.5" fill="#2f4b1d"/>
+                                                <line x1="18" y1="24" x2="27" y2="24" stroke="#2f4b1d" stroke-width="2.2" stroke-linecap="round"/>
+                                                <circle cx="14" cy="30" r="1.5" fill="#2f4b1d"/>
+                                                <line x1="18" y1="30" x2="23" y2="30" stroke="#2f4b1d" stroke-width="2.2" stroke-linecap="round"/>
+                                                <circle cx="33" cy="34" r="8.5" fill="#2f4b1d" stroke="#f1f2f0" stroke-width="2"/>
+                                                <path d="M29.2 34.2L31.8 36.8L36.8 31.4" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                                            </svg>
+                                        </div>
+                                        <div class="flex-1">
+                                            <div class="brand-text-color font-extrabold text-[13px] uppercase tracking-wide mb-1" style="color: var(--brand-green);">CONDICIONES:</div>
+                                            <ul id="preview-conditions-list" class="space-y-1 text-[12.5px] text-[#222222] font-medium leading-snug">
+                                                <!-- Generado por JS -->
+                                            </ul>
+                                        </div>
+                                    </div>
+
+                                    <!-- Frase manuscrita inferior izquierda -->
+                                    <div id="preview-thankyou" class="handwritten-font brand-text-color text-[30px] font-semibold text-center mt-3 leading-tight" style="color: var(--brand-green);">
+                                        ¡Gracias por preferir TodoPopi!
+                                    </div>
+                                </div>
+
+                                <!-- Columna derecha: Tarjeta blanca con borde verde "INCLUYE" -->
+                                <div class="col-span-6">
+                                    <div id="preview-includes-card" class="rounded-2xl bg-white px-5 py-4" style="border: 1.6px solid var(--brand-green-accent);">
+                                        <div class="flex items-start gap-2.5">
+                                            <!-- Check circular verde -->
+                                            <div class="shrink-0 mt-2">
+                                                <svg class="brand-icon-fill" width="22" height="22" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                                    <circle cx="12" cy="12" r="10.5" fill="#2f4b1d"/>
+                                                    <path d="M7.5 12.2L10.6 15.3L16.8 9" stroke="#ffffff" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/>
+                                                </svg>
+                                            </div>
+                                            <div>
+                                                <div class="brand-text-color font-extrabold text-[13px] uppercase tracking-wide mb-0.5" style="color: var(--brand-green);">INCLUYE:</div>
+                                                <p id="preview-includes-text" class="text-[13px] text-[#222222] font-medium leading-snug">
+                                                    Productos frescos y de excelente calidad, preparados con el sabor que encanta.
+                                                </p>
+                                                <p id="preview-includes-slogan" class="brand-text-color font-extrabold text-[16.5px] leading-snug mt-3" style="color: var(--brand-green);">
+                                                    Porque tu evento merece lo más popi.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- PIE DE PÁGINA NEGRO COMPLETO CON 3 SECCIONES -->
+                        <footer class="w-full bg-[#090909] text-white px-8 py-4 flex items-center justify-between">
+                            <!-- Teléfonos -->
+                            <div class="flex items-center gap-3 pr-5 border-r border-white/35">
+                                <div class="brand-bg-color w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--brand-green-accent);">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="#ffffff" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M6.62 10.79a15.05 15.05 0 0 0 6.59 6.59l2.2-2.2a1 1 0 0 1 1.01-.24c1.12.37 2.33.57 3.58.57a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1C10.61 21 3 13.39 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.46.57 3.58a1 1 0 0 1-.25 1.01l-2.2 2.2z"/>
+                                    </svg>
+                                </div>
+                                <div class="text-[14.5px] font-medium leading-snug tracking-wide">
+                                    <div id="preview-footer-phone-1">(809) 713-8463</div>
+                                    <div id="preview-footer-phone-2">(809) 444-4944</div>
+                                </div>
+                            </div>
+
+                            <!-- Instagram -->
+                            <div class="flex items-center gap-3 px-5 border-r border-white/35">
+                                <div class="brand-bg-color w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--brand-green-accent);">
+                                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+                                        <rect x="3" y="3" width="18" height="18" rx="5" ry="5"></rect>
+                                        <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                                        <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+                                    </svg>
+                                </div>
+                                <div id="preview-footer-instagram" class="text-[15.5px] font-medium tracking-wide">@todopopi.rd</div>
+                            </div>
+
+                            <!-- Ubicación y frase -->
+                            <div class="flex items-center gap-3 pl-5">
+                                <div class="brand-bg-color w-10 h-10 rounded-full flex items-center justify-center shrink-0" style="background-color: var(--brand-green-accent);">
+                                    <svg width="21" height="21" viewBox="0 0 24 24" fill="#ffffff" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"/>
+                                    </svg>
+                                </div>
+                                <div class="text-[13.5px] font-medium leading-snug">
+                                    <div id="preview-footer-location">San Cristóbal, R.D.</div>
+                                    <div id="preview-footer-tagline" class="text-white/90">Hecha con amor, para ti.</div>
+                                </div>
+                            </div>
+                        </footer>
+
+                    </article>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Contenedor oculto exclusivo para impresión limpia -->
+    <div id="print-mount" class="hidden"></div>
+
+    <!-- =========================================================
+         MODAL DE CONFIRMACIÓN PERSONALIZADO (SIN alert NI confirm)
+         ========================================================= -->
+    <div id="custom-modal" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-stone-200 space-y-4">
+            <h3 id="modal-title" class="text-base font-bold text-stone-900">Confirmar acción</h3>
+            <p id="modal-message" class="text-sm text-stone-600 leading-relaxed"></p>
+            <div class="flex justify-end gap-2 pt-1">
+                <button id="modal-cancel" type="button" class="px-4 py-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-semibold cursor-pointer">Cancelar</button>
+                <button id="modal-confirm" type="button" class="px-4 py-2 rounded-xl bg-[#2f4b1d] hover:bg-[#3f6327] text-white text-xs font-semibold cursor-pointer">Confirmar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- OVERLAY DE EXPORTACIÓN EN PROGRESO -->
+    <div id="export-loader" class="no-print fixed inset-0 z-50 hidden items-center justify-center bg-black/55 backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl px-6 py-5 shadow-2xl flex items-center gap-3.5">
+            <div class="w-6 h-6 border-3 border-[#2f4b1d] border-t-transparent rounded-full animate-spin"></div>
+            <div>
+                <p id="export-loader-text" class="text-sm font-bold text-stone-800">Generando factura en alta resolución...</p>
+                <p class="text-xs text-stone-500">Esto solo tomará un instante</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOTIFICACIONES TOAST -->
+    <div id="toast-container" class="no-print fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /* =====================================================================
+           APLICACIÓN GENERADORA DE FACTURAS TODOPOPI
+           Arquitectura: Estado único centralizado + renderizado reactivo +
+           exportación de alta precisión (PNG, JPG, PDF, Impresión) + localStorage
+           ===================================================================== */
+
+        // Claves de almacenamiento local
+        const STORAGE_KEYS = {
+            CURRENT_STATE: 'todopopi_invoice_current_v1',
+            HISTORY: 'todopopi_invoice_history_v1',
+            BRAND: 'todopopi_invoice_brand_v1'
+        };
+
+        // Meses en español para formato exacto "14 de mayo del 2026"
+        const SPANISH_MONTHS = [
+            'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+            'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+        ];
+
+        /* =====================================================================
+           ILUSTRACIONES VECTORIALES DE PICADERA DOMINICANA (SVG NÍTIDO SIN CORS)
+           Cada función devuelve un SVG con dimensiones explícitas para html2canvas
+           ===================================================================== */
+        const PRODUCT_ICONS = {
+            pastelitos: {
+                label: 'Pastelitos',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="pGrad1" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#f9c255"/>
+                            <stop offset="55%" stop-color="#de8b22"/>
+                            <stop offset="100%" stop-color="#a85610"/>
+                        </linearGradient>
+                        <linearGradient id="pGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#f7b643"/>
+                            <stop offset="60%" stop-color="#d27a18"/>
+                            <stop offset="100%" stop-color="#96490b"/>
+                        </linearGradient>
+                    </defs>
+                    <!-- Pastelito trasero -->
+                    <g transform="translate(18, 4) rotate(8)">
+                        <path d="M 4,34 C 12,5 50,4 60,31 C 46,42 18,43 4,34 Z" fill="url(#pGrad1)" stroke="#8b450c" stroke-width="1.5"/>
+                        <path d="M 9,31 C 18,12 45,11 54,28" fill="none" stroke="#fee39a" stroke-width="2.5" stroke-dasharray="4 3" stroke-linecap="round" opacity="0.8"/>
+                        <ellipse cx="32" cy="26" rx="14" ry="7" fill="#fbd37a" opacity="0.35"/>
+                    </g>
+                    <!-- Pastelito delantero izquierdo -->
+                    <g transform="translate(2, 22) rotate(-18)">
+                        <path d="M 3,29 C 11,4 44,4 53,27 C 40,36 16,37 3,29 Z" fill="url(#pGrad2)" stroke="#823e09" stroke-width="1.4"/>
+                        <path d="M 8,26 C 15,11 39,10 47,24" fill="none" stroke="#fce094" stroke-width="2.2" stroke-dasharray="3.5 2.8" stroke-linecap="round" opacity="0.8"/>
+                    </g>
+                    <!-- Pastelito delantero derecho -->
+                    <g transform="translate(24, 24) rotate(14)">
+                        <path d="M 3,28 C 12,4 45,4 54,26 C 41,36 15,36 3,28 Z" fill="url(#pGrad1)" stroke="#85400a" stroke-width="1.5"/>
+                        <path d="M 8,25 C 16,11 40,10 48,23" fill="none" stroke="#ffe59e" stroke-width="2.3" stroke-dasharray="3.5 2.8" stroke-linecap="round" opacity="0.85"/>
+                        <ellipse cx="29" cy="22" rx="12" ry="5.5" fill="#fde092" opacity="0.4"/>
+                    </g>
+                </svg>`
+            },
+            croquetas: {
+                label: 'Croquetas',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <radialGradient id="croqGrad" cx="38%" cy="32%" r="65%">
+                            <stop offset="0%" stop-color="#f2a23f"/>
+                            <stop offset="48%" stop-color="#c96514"/>
+                            <stop offset="85%" stop-color="#943f09"/>
+                            <stop offset="100%" stop-color="#6c2a04"/>
+                        </radialGradient>
+                    </defs>
+                    <ellipse cx="42" cy="52" rx="28" ry="5" fill="#000000" opacity="0.12"/>
+                    <ellipse cx="42" cy="33" rx="31" ry="20" fill="url(#croqGrad)" stroke="#6f2c05" stroke-width="1.3"/>
+                    <ellipse cx="34" cy="24" rx="14" ry="6.5" fill="#f9c26b" opacity="0.35"/>
+                    <!-- Textura empanizada sutil -->
+                    <circle cx="24" cy="30" r="1.4" fill="#6b2905" opacity="0.45"/>
+                    <circle cx="33" cy="38" r="1.6" fill="#732d06" opacity="0.4"/>
+                    <circle cx="48" cy="26" r="1.5" fill="#5e2304" opacity="0.45"/>
+                    <circle cx="56" cy="35" r="1.8" fill="#6e2b05" opacity="0.45"/>
+                    <circle cx="42" cy="34" r="1.3" fill="#f7b75d" opacity="0.5"/>
+                    <circle cx="28" cy="40" r="1.3" fill="#f4b155" opacity="0.45"/>
+                    <circle cx="51" cy="41" r="1.5" fill="#5e2304" opacity="0.4"/>
+                    <circle cx="38" cy="22" r="1.2" fill="#fce0a3" opacity="0.55"/>
+                </svg>`
+            },
+            quipes: {
+                label: 'Quipes',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="quipeG1" x1="15%" y1="10%" x2="85%" y2="90%">
+                            <stop offset="0%" stop-color="#a85923"/>
+                            <stop offset="50%" stop-color="#763711"/>
+                            <stop offset="100%" stop-color="#451c06"/>
+                        </linearGradient>
+                        <linearGradient id="quipeG2" x1="10%" y1="10%" x2="90%" y2="90%">
+                            <stop offset="0%" stop-color="#9c4e1c"/>
+                            <stop offset="55%" stop-color="#692e0d"/>
+                            <stop offset="100%" stop-color="#3a1604"/>
+                        </linearGradient>
+                    </defs>
+                    <ellipse cx="42" cy="56" rx="28" ry="4.5" fill="#000000" opacity="0.12"/>
+                    <!-- Quipe izquierdo inclinado -->
+                    <g transform="translate(8, 22) rotate(-32)">
+                        <path d="M 2,17 C 10,4 36,3 48,17 C 36,31 10,30 2,17 Z" fill="url(#quipeG2)" stroke="#381504" stroke-width="1.2"/>
+                        <ellipse cx="22" cy="13" rx="10" ry="3.5" fill="#c77a3f" opacity="0.28"/>
+                        <circle cx="18" cy="18" r="1.2" fill="#3a1604" opacity="0.45"/>
+                        <circle cx="30" cy="15" r="1.3" fill="#3a1604" opacity="0.45"/>
+                    </g>
+                    <!-- Quipe derecho vertical -->
+                    <g transform="translate(36, 4) rotate(6)">
+                        <path d="M 20,2 C 35,14 36,39 20,53 C 4,39 5,14 20,2 Z" fill="url(#quipeG1)" stroke="#381504" stroke-width="1.3"/>
+                        <ellipse cx="16" cy="22" rx="4.5" ry="11" fill="#cf8144" opacity="0.3"/>
+                        <circle cx="24" cy="28" r="1.3" fill="#3a1604" opacity="0.5"/>
+                        <circle cx="19" cy="37" r="1.4" fill="#3a1604" opacity="0.45"/>
+                        <circle cx="22" cy="18" r="1.1" fill="#d99357" opacity="0.4"/>
+                    </g>
+                </svg>`
+            },
+            bolitasYuca: {
+                label: 'Bolitas de Yuca',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <radialGradient id="yucaG" cx="35%" cy="30%" r="68%">
+                            <stop offset="0%" stop-color="#fad26e"/>
+                            <stop offset="55%" stop-color="#d88f21"/>
+                            <stop offset="100%" stop-color="#8c4c0b"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="27" cy="36" r="17" fill="url(#yucaG)" stroke="#7c4209" stroke-width="1.3"/>
+                    <circle cx="53" cy="38" r="16" fill="url(#yucaG)" stroke="#7c4209" stroke-width="1.3"/>
+                    <circle cx="40" cy="22" r="16" fill="url(#yucaG)" stroke="#7c4209" stroke-width="1.3"/>
+                    <ellipse cx="35" cy="16" rx="6" ry="3.5" fill="#fff0bc" opacity="0.45"/>
+                    <ellipse cx="22" cy="30" rx="5.5" ry="3.2" fill="#fff0bc" opacity="0.4"/>
+                </svg>`
+            },
+            bolitasQueso: {
+                label: 'Bolitas de Queso',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <radialGradient id="quesoG" cx="35%" cy="30%" r="68%">
+                            <stop offset="0%" stop-color="#ffe07d"/>
+                            <stop offset="52%" stop-color="#e59a1e"/>
+                            <stop offset="100%" stop-color="#a15809"/>
+                        </radialGradient>
+                    </defs>
+                    <circle cx="26" cy="38" r="15" fill="url(#quesoG)" stroke="#8a4b07" stroke-width="1.3"/>
+                    <circle cx="56" cy="37" r="15" fill="url(#quesoG)" stroke="#8a4b07" stroke-width="1.3"/>
+                    <circle cx="41" cy="24" r="16" fill="url(#quesoG)" stroke="#8a4b07" stroke-width="1.3"/>
+                    <path d="M 35,34 Q 41,41 47,33" stroke="#fff3a8" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+                </svg>`
+            },
+            empanadas: {
+                label: 'Empanadas',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="empaBig" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#f9c65c"/>
+                            <stop offset="55%" stop-color="#d9811a"/>
+                            <stop offset="100%" stop-color="#96490a"/>
+                        </linearGradient>
+                    </defs>
+                    <g transform="translate(8, 11) rotate(-6)">
+                        <path d="M 4,38 C 14,4 58,4 68,38 C 52,48 20,48 4,38 Z" fill="url(#empaBig)" stroke="#7d3b08" stroke-width="1.6"/>
+                        <path d="M 10,34 C 20,13 52,13 61,34" fill="none" stroke="#ffebae" stroke-width="3" stroke-dasharray="5 3.5" stroke-linecap="round" opacity="0.85"/>
+                        <ellipse cx="36" cy="29" rx="16" ry="7" fill="#fde29a" opacity="0.35"/>
+                    </g>
+                </svg>`
+            },
+            tequenos: {
+                label: 'Tequeños',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <linearGradient id="teqG" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="#f7c462"/>
+                            <stop offset="60%" stop-color="#d4801f"/>
+                            <stop offset="100%" stop-color="#924a0d"/>
+                        </linearGradient>
+                    </defs>
+                    <g transform="translate(12, 26) rotate(-20)">
+                        <rect x="0" y="0" width="54" height="14" rx="6" fill="url(#teqG)" stroke="#7c3c09" stroke-width="1.3"/>
+                        <line x1="12" y1="1" x2="8" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                        <line x1="25" y1="1" x2="21" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                        <line x1="38" y1="1" x2="34" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                    </g>
+                    <g transform="translate(18, 38) rotate(-8)">
+                        <rect x="0" y="0" width="54" height="14" rx="6" fill="url(#teqG)" stroke="#7c3c09" stroke-width="1.3"/>
+                        <line x1="14" y1="1" x2="10" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                        <line x1="28" y1="1" x2="24" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                        <line x1="42" y1="1" x2="38" y2="13" stroke="#8f480e" stroke-width="1.5"/>
+                    </g>
+                </svg>`
+            },
+            sandwichitos: {
+                label: 'Sandwichitos',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <polygon points="10,44 46,14 74,44" fill="#f7dca4" stroke="#b57c32" stroke-width="1.5" stroke-linejoin="round"/>
+                    <polygon points="14,44 46,19 70,44" fill="#d94f3d"/>
+                    <polygon points="16,44 46,23 68,44" fill="#639a32"/>
+                    <polygon points="10,49 46,19 74,49" fill="#fae5b8" stroke="#b57c32" stroke-width="1.5" stroke-linejoin="round"/>
+                    <rect x="10" y="47" width="64" height="5" rx="2" fill="#e6b76b" stroke="#a66c24" stroke-width="1.2"/>
+                    <line x1="44" y1="8" x2="44" y2="26" stroke="#8d5524" stroke-width="2" stroke-linecap="round"/>
+                    <circle cx="44" cy="9" r="3.5" fill="#2f4b1d"/>
+                </svg>`
+            },
+            bandeja: {
+                label: 'Bandeja / Combo',
+                svg: `<svg width="64" height="50" viewBox="0 0 84 64" xmlns="http://www.w3.org/2000/svg">
+                    <ellipse cx="42" cy="36" rx="35" ry="20" fill="#e8ece6" stroke="#2f4b1d" stroke-width="2"/>
+                    <ellipse cx="42" cy="36" rx="29" ry="15" fill="#ffffff" stroke="#b5c2af" stroke-width="1"/>
+                    <ellipse cx="28" cy="34" rx="10" ry="7" fill="#de8b22" stroke="#87420a" stroke-width="1.2"/>
+                    <ellipse cx="52" cy="32" rx="10" ry="6.5" fill="#c76614" stroke="#753106" stroke-width="1.2"/>
+                    <ellipse cx="41" cy="40" rx="11" ry="6.5" fill="#7c3a12" stroke="#421b06" stroke-width="1.2"/>
+                    <circle cx="40" cy="27" r="5" fill="#f4b744" stroke="#99580e" stroke-width="1"/>
+                </svg>`
+            },
+            ninguno: {
+                label: 'Sin imagen',
+                svg: ''
+            }
+        };
+
+        // Catálogo rápido para agregar productos en un clic
+        const QUICK_CATALOG = [
+            { name: 'Pastelitos', subtitle: '(pollo, queso y res)', priceMode: 'docena', basePrice: 445, qty: 18, qtyUnit: 'unidades', icon: 'pastelitos' },
+            { name: 'Croquetas', subtitle: 'de pollo', priceMode: 'docena', basePrice: 480, qty: 18, qtyUnit: 'unidades', icon: 'croquetas' },
+            { name: 'Quipes de', subtitle: 'res y pollo', priceMode: 'docena', basePrice: 445, qty: 18, qtyUnit: 'unidades', icon: 'quipes' },
+            { name: 'Bolitas de yuca', subtitle: 'rellenas de queso', priceMode: 'docena', basePrice: 460, qty: 12, qtyUnit: 'unidades', icon: 'bolitasYuca' },
+            { name: 'Bolitas de queso', subtitle: 'crujientes', priceMode: 'docena', basePrice: 460, qty: 12, qtyUnit: 'unidades', icon: 'bolitasQueso' },
+            { name: 'Tequeños', subtitle: 'de queso', priceMode: 'docena', basePrice: 500, qty: 12, qtyUnit: 'unidades', icon: 'tequenos' },
+            { name: 'Sandwichitos', subtitle: 'de jamón y queso', priceMode: 'docena', basePrice: 450, qty: 12, qtyUnit: 'unidades', icon: 'sandwichitos' },
+            { name: 'Bandeja Mixta', subtitle: 'picadera surtida', priceMode: 'unidad', basePrice: 1800, qty: 1, qtyUnit: 'bandeja', icon: 'bandeja' }
+        ];
+
+        // Configuración inicial de marca (idéntica a la imagen)
+        function getDefaultBrand() {
+            return {
+                brandName: 'TodoPopi',
+                arcTop: 'Porque tu evento',
+                arcBottom: 'merece lo más popi',
+                phone1: '(809) 713-8463',
+                phone2: '(809) 444-4944',
+                instagram: '@todopopi.rd',
+                footerLocation: 'San Cristóbal, R.D.',
+                footerTagline: 'Hecha con amor, para ti.',
+                currency: 'RD$',
+                brandColor: '#2f4b1d',
+                customLogoDataUrl: ''
+            };
+        }
+
+        // Factura inicial (idéntica a la imagen enviada por el usuario)
+        function getDefaultInvoiceState() {
+            return {
+                docType: 'FACTURA',
+                docNumLabel: 'FACTURA NO.:',
+                clientName: 'Motoprestamo Saulo',
+                clientLocation: 'San Cristóbal, R.D.',
+                date: '2026-05-14',
+                invoiceNo: '2026-0514-001',
+                greeting1: 'Agradecemos la confianza en nuestros productos y servicios.',
+                greeting2: 'A continuación, detallamos los productos y precios solicitados:',
+                conditions: [
+                    'Precios válidos por 7 días.',
+                    'Entrega y coordinación a convenir.',
+                    'Forma de pago: a acordar.'
+                ].join('\n'),
+                thankyou: '¡Gracias por preferir TodoPopi!',
+                includesText: 'Productos frescos y de excelente calidad, preparados con el sabor que encanta.',
+                includesSlogan: 'Porque tu evento merece lo más popi.',
+                delivery: 0,
+                discount: 0,
+                taxPercent: 0,
+                items: [
+                    {
+                        id: cryptoId(),
+                        quantity: 18,
+                        qtyUnit: 'unidades',
+                        name: 'Pastelitos',
+                        subtitle: '(pollo, queso y res)',
+                        priceMode: 'docena',
+                        basePrice: 445,
+                        icon: 'pastelitos',
+                        customImage: ''
+                    },
+                    {
+                        id: cryptoId(),
+                        quantity: 18,
+                        qtyUnit: 'unidades',
+                        name: 'Croquetas',
+                        subtitle: 'de pollo',
+                        priceMode: 'docena',
+                        basePrice: 480,
+                        icon: 'croquetas',
+                        customImage: ''
+                    },
+                    {
+                        id: cryptoId(),
+                        quantity: 18,
+                        qtyUnit: 'unidades',
+                        name: 'Quipes de',
+                        subtitle: 'res y pollo',
+                        priceMode: 'docena',
+                        basePrice: 445,
+                        icon: 'quipes',
+                        customImage: ''
+                    }
+                ]
+            };
+        }
+
+        // Generador de ID único seguro
+        function cryptoId() {
+            return 'id-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+        }
+
+        // Estado reactivo global
+        let brandState = loadFromStorage(STORAGE_KEYS.BRAND, getDefaultBrand());
+        let invoiceState = loadFromStorage(STORAGE_KEYS.CURRENT_STATE, getDefaultInvoiceState());
+        let invoiceHistory = loadFromStorage(STORAGE_KEYS.HISTORY, []);
+
+        /* =====================================================================
+           UTILIDADES DE ALMACENAMIENTO, FORMATO Y CÁLCULOS
+           ===================================================================== */
+        function loadFromStorage(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return fallback;
+                return Object.assign({}, fallback, JSON.parse(raw));
+            } catch (err) {
+                console.warn('No se pudo leer localStorage:', err);
+                return fallback;
+            }
+        }
+
+        function saveToStorage(key, value) {
+            try {
+                localStorage.setItem(key, JSON.stringify(value));
+            } catch (err) {
+                console.warn('No se pudo guardar en localStorage:', err);
+            }
+        }
+
+        // Formateo monetario dominicano: RD$1,234.50
+        function formatMoney(amount, currency = brandState.currency) {
+            const safeVal = Number.isFinite(amount) ? amount : 0;
+            return `${currency}${safeVal.toLocaleString('en-US', {
+                minimumFractionDigits: 2,
+                maximumFractionDigits: 2
+            })}`;
+        }
+
+        // Formateo de fecha ISO (YYYY-MM-DD) a español: "14 de mayo del 2026"
+        function formatSpanishDate(isoDate) {
+            if (!isoDate || !isoDate.includes('-')) return isoDate || '';
+            const parts = isoDate.split('-').map(Number);
+            if (parts.length !== 3 || parts.some(isNaN)) return isoDate;
+            const [year, month, day] = parts;
+            const monthName = SPANISH_MONTHS[month - 1] || '';
+            return `${day} de ${monthName} del ${year}`;
+        }
+
+        // Cálculo exacto por fila de producto
+        function calculateItem(item) {
+            const qty = Math.max(0, parseFloat(item.quantity) || 0);
+            const base = Math.max(0, parseFloat(item.basePrice) || 0);
+            let unitPrice = base;
+            let subtotal = 0;
+
+            if (item.priceMode === 'docena') {
+                unitPrice = base / 12;
+                // Si el cliente pide en docenas, multiplicamos por precio de docena; si pide en unidades, por precio unitario exacto
+                if (item.qtyUnit === 'docenas' || item.qtyUnit === 'docena') {
+                    subtotal = base * qty;
+                } else {
+                    subtotal = (base / 12) * qty;
+                }
+            } else {
+                unitPrice = base;
+                subtotal = base * qty;
+            }
+
+            return {
+                unitPrice,
+                subtotal
+            };
+        }
+
+        // Cálculo general de toda la factura
+        function calculateTotals() {
+            const itemsSubtotal = invoiceState.items.reduce((sum, item) => sum + calculateItem(item).subtotal, 0);
+            const delivery = Math.max(0, parseFloat(invoiceState.delivery) || 0);
+            const discount = Math.max(0, parseFloat(invoiceState.discount) || 0);
+            const taxPercent = Math.max(0, parseFloat(invoiceState.taxPercent) || 0);
+
+            const taxableBase = Math.max(0, itemsSubtotal - discount);
+            const taxAmount = taxableBase * (taxPercent / 100);
+            const grandTotal = Math.max(0, taxableBase + taxAmount + delivery);
+
+            return {
+                itemsSubtotal,
+                delivery,
+                discount,
+                taxPercent,
+                taxAmount,
+                grandTotal
+            };
+        }
+
+        // Oscurecer o aclarar un color hexadecimal para generar el tono secundario verde oliva
+        function adjustColorBrightness(hex, percent) {
+            try {
+                let clean = hex.replace('#', '');
+                if (clean.length === 3) clean = clean.split('').map(c => c + c).join('');
+                const num = parseInt(clean, 16);
+                let r = Math.min(255, Math.max(0, (num >> 16) + percent));
+                let g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + percent));
+                let b = Math.min(255, Math.max(0, (num & 0x0000FF) + percent));
+                return '#' + ((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1);
+            } catch {
+                return '#476c28';
+            }
+        }
+
+        /* =====================================================================
+           RENDERIZADO DE TEXTOS CURVOS EN EL LOGO (HTML PURO PARA html2canvas)
+           ===================================================================== */
+        function renderCircularArcText(containerEl, text, options) {
+            const {
+                cx = 160,
+                cy = 140,
+                radius = 115,
+                position = 'top', // 'top' o 'bottom'
+                fontSize = 22,
+                fontWeight = 700,
+                charSpacingFactor = 0.62,
+                color = '#ffffff',
+                letterSpacingExtra = 0
+            } = options;
+
+            containerEl.innerHTML = '';
+            if (!text) return;
+
+            const chars = Array.from(text);
+
+            // Ancho relativo por carácter para espaciado tipográfico natural
+            const getCharWeight = (ch) => {
+                if (ch === ' ') return 0.55;
+                if ('ilI.,:\'|!'.includes(ch)) return 0.45;
+                if ('()-'.includes(ch)) return 0.58;
+                if ('mwMW'.includes(ch)) return 1.28;
+                if ('0123456789'.includes(ch)) return 0.96;
+                return 0.88;
+            };
+
+            const weights = chars.map(getCharWeight);
+            const totalUnits = weights.reduce((a, b) => a + b, 0);
+
+            // Ángulo por unidad de ancho en grados basado en la circunferencia
+            const pxPerUnit = fontSize * charSpacingFactor + letterSpacingExtra;
+            const degPerPx = 180 / (Math.PI * radius);
+            const angles = weights.map(w => w * pxPerUnit * degPerPx);
+            const totalAngle = angles.reduce((a, b) => a + b, 0);
+
+            let cursorAngle;
+            if (position === 'top') {
+                cursorAngle = -90 - totalAngle / 2;
+            } else {
+                cursorAngle = 90 + totalAngle / 2;
+            }
+
+            chars.forEach((ch, idx) => {
+                const step = angles[idx];
+                const charAngle = position === 'top'
+                    ? cursorAngle + step / 2
+                    : cursorAngle - step / 2;
+
+                const rad = (charAngle * Math.PI) / 180;
+                const x = cx + radius * Math.cos(rad);
+                const y = cy + radius * Math.sin(rad);
+                const rotateDeg = position === 'top' ? (charAngle + 90) : (charAngle - 90);
+
+                const span = document.createElement('span');
+                span.className = 'arc-char invoice-font';
+                span.textContent = ch;
+                span.style.left = `${x.toFixed(2)}px`;
+                span.style.top = `${y.toFixed(2)}px`;
+                span.style.fontSize = `${fontSize}px`;
+                span.style.fontWeight = fontWeight;
+                span.style.color = color;
+                span.style.transform = `translate(-50%, -50%) rotate(${rotateDeg.toFixed(2)}deg)`;
+
+                containerEl.appendChild(span);
+
+                cursorAngle = position === 'top' ? (cursorAngle + step) : (cursorAngle - step);
+            });
+        }
+
+        /* =====================================================================
+           RENDERIZADO COMPLETO DE LA VISTA PREVIA DE FACTURA
+           ===================================================================== */
+        function renderInvoicePreview() {
+            // 1. Aplicar colores dinámicos de marca
+            const primaryColor = brandState.brandColor || '#2f4b1d';
+            const accentColor = adjustColorBrightness(primaryColor, 26);
+            document.documentElement.style.setProperty('--brand-green', primaryColor);
+            document.documentElement.style.setProperty('--brand-green-accent', accentColor);
+
+            const curvePath = document.getElementById('curve-border-path');
+            if (curvePath) curvePath.setAttribute('fill', accentColor);
+            const logoRing = document.getElementById('logo-outer-ring');
+            if (logoRing) logoRing.setAttribute('stroke', accentColor);
+
+            // Actualizar SVGs de iconos con el color principal
+            document.querySelectorAll('.brand-icon-fill').forEach(svg => {
+                if (svg.getAttribute('fill') && svg.getAttribute('fill') !== 'none') {
+                    svg.setAttribute('fill', primaryColor);
+                }
+                svg.querySelectorAll('[fill="#2f4b1d"], [data-brand-fill]').forEach(el => {
+                    el.setAttribute('data-brand-fill', '1');
+                    el.setAttribute('fill', primaryColor);
+                });
+                svg.querySelectorAll('[stroke="#2f4b1d"], [data-brand-stroke]').forEach(el => {
+                    el.setAttribute('data-brand-stroke', '1');
+                    el.setAttribute('stroke', primaryColor);
+                });
+            });
+
+            // 2. Renderizar Logo (Integrado o Personalizado)
+            const builtinLogo = document.getElementById('builtin-logo-wrapper');
+            const customLogo = document.getElementById('custom-logo-wrapper');
+            const customLogoImg = document.getElementById('custom-logo-img');
+
+            if (brandState.customLogoDataUrl) {
+                builtinLogo.classList.add('hidden');
+                customLogo.classList.remove('hidden');
+                customLogoImg.src = brandState.customLogoDataUrl;
+            } else {
+                builtinLogo.classList.remove('hidden');
+                customLogo.classList.add('hidden');
+
+                document.getElementById('preview-brand-wordmark').textContent = brandState.brandName || 'TodoPopi';
+
+                // Renderizar los 4 arcos curvos alrededor del emblema
+                renderCircularArcText(document.getElementById('arc-phone-top'), brandState.phone1, {
+                    cx: 160, cy: 140, radius: 118, position: 'top',
+                    fontSize: 23, fontWeight: 700, charSpacingFactor: 0.64, color: '#ffffff'
+                });
+                renderCircularArcText(document.getElementById('arc-slogan-top'), brandState.arcTop, {
+                    cx: 160, cy: 140, radius: 87, position: 'top',
+                    fontSize: 16, fontWeight: 500, charSpacingFactor: 0.58, color: '#ffffff'
+                });
+                renderCircularArcText(document.getElementById('arc-slogan-bottom'), brandState.arcBottom, {
+                    cx: 160, cy: 140, radius: 88, position: 'bottom',
+                    fontSize: 15.5, fontWeight: 500, charSpacingFactor: 0.58, color: '#ffffff'
+                });
+                renderCircularArcText(document.getElementById('arc-phone-bottom'), brandState.phone2, {
+                    cx: 160, cy: 140, radius: 121, position: 'bottom',
+                    fontSize: 23.5, fontWeight: 700, charSpacingFactor: 0.65, color: '#ffffff'
+                });
+            }
+
+            // 3. Metadatos de encabezado derecho
+            document.getElementById('preview-doc-type').textContent = invoiceState.docType || 'FACTURA';
+            document.getElementById('preview-doc-num-label').textContent = invoiceState.docNumLabel || 'FACTURA NO.:';
+            document.getElementById('preview-client-name').textContent = invoiceState.clientName || 'Nombre del Cliente';
+            document.getElementById('preview-client-location').textContent = invoiceState.clientLocation || '';
+            document.getElementById('preview-date').textContent = formatSpanishDate(invoiceState.date);
+            document.getElementById('formatted-date-hint').textContent = `Se mostrará como: ${formatSpanishDate(invoiceState.date)}`;
+            document.getElementById('preview-invoice-no').textContent = invoiceState.invoiceNo || '';
+
+            // 4. Textos introductorios
+            const g1 = document.getElementById('preview-greeting-1');
+            const g2 = document.getElementById('preview-greeting-2');
+            g1.textContent = invoiceState.greeting1;
+            g1.style.display = invoiceState.greeting1 ? 'block' : 'none';
+            g2.textContent = invoiceState.greeting2;
+            g2.style.display = invoiceState.greeting2 ? 'block' : 'none';
+
+            // 5. Filas de la tabla de productos
+            const tbody = document.getElementById('preview-table-body');
+            tbody.innerHTML = '';
+
+            if (invoiceState.items.length === 0) {
+                const emptyTr = document.createElement('tr');
+                emptyTr.innerHTML = `<td colspan="5" class="text-center py-8 text-stone-400 text-sm">Agrega productos desde el panel izquierdo para verlos aquí.</td>`;
+                tbody.appendChild(emptyTr);
+            } else {
+                invoiceState.items.forEach(item => {
+                    const { unitPrice, subtotal } = calculateItem(item);
+                    const tr = document.createElement('tr');
+
+                    // Determinar imagen o icono SVG del producto
+                    let mediaHtml = '';
+                    if (item.customImage) {
+                        mediaHtml = `<img src="${item.customImage}" alt="" style="width: 60px; height: 48px; object-fit: contain; border-radius: 6px; flex-shrink: 0;">`;
+                    } else if (item.icon && PRODUCT_ICONS[item.icon] && PRODUCT_ICONS[item.icon].svg) {
+                        mediaHtml = `<div style="width: 64px; height: 50px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">${PRODUCT_ICONS[item.icon].svg}</div>`;
+                    }
+
+                    const basePriceLabel = item.priceMode === 'docena' ? 'por docena' : 'por unidad';
+                    const qtyDisplay = Number.isInteger(Number(item.quantity))
+                        ? Number(item.quantity)
+                        : Number(item.quantity || 0);
+
+                    tr.innerHTML = `
+                        <td class="text-center">
+                            <div class="font-bold text-[15.5px] text-[#111111] leading-tight">${qtyDisplay}</div>
+                            <div class="font-bold text-[14px] text-[#111111] leading-tight mt-0.5">${escapeHtml(item.qtyUnit || 'unidades')}</div>
+                        </td>
+                        <td>
+                            <div class="flex items-center gap-2.5 pl-1">
+                                ${mediaHtml}
+                                <div class="leading-snug min-w-0">
+                                    <div class="font-bold text-[14.5px] text-[#111111] break-words">${escapeHtml(item.name || 'Producto')}</div>
+                                    ${item.subtitle ? `<div class="font-bold text-[13.5px] text-[#222222] break-words">${escapeHtml(item.subtitle)}</div>` : ''}
+                                </div>
+                            </div>
+                        </td>
+                        <td class="text-center">
+                            <div class="font-medium text-[15px] text-[#191919] leading-tight">${formatMoney(Number(item.basePrice) || 0)}</div>
+                            <div class="font-normal text-[13.5px] text-[#2c2c2c] leading-tight mt-0.5">${basePriceLabel}</div>
+                        </td>
+                        <td class="text-center">
+                            <div class="font-medium text-[15px] text-[#191919] leading-tight">${formatMoney(unitPrice)}</div>
+                            <div class="font-normal text-[13.5px] text-[#2c2c2c] leading-tight mt-0.5">por unidad</div>
+                        </td>
+                        <td class="text-center">
+                            <div class="font-bold text-[15.5px] text-[#111111]">${formatMoney(subtotal)}</div>
+                        </td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            }
+
+            // 6. Totales y cargos opcionales
+            const totals = calculateTotals();
+            const extrasBox = document.getElementById('preview-extras-box');
+            const hasExtras = totals.delivery > 0 || totals.discount > 0 || totals.taxPercent > 0;
+
+            if (hasExtras) {
+                extrasBox.classList.remove('hidden');
+                let rowsHtml = `
+                    <div class="flex text-[12.5px] border-b border-stone-300">
+                        <div class="flex-1 px-3 py-1.5 text-right font-semibold text-stone-600">Subtotal productos</div>
+                        <div class="px-3 py-1.5 text-center font-bold text-stone-800" style="width: 37.5%;">${formatMoney(totals.itemsSubtotal)}</div>
+                    </div>
+                `;
+                if (totals.discount > 0) {
+                    rowsHtml += `
+                        <div class="flex text-[12.5px] border-b border-stone-300">
+                            <div class="flex-1 px-3 py-1.5 text-right font-semibold text-rose-700">Descuento</div>
+                            <div class="px-3 py-1.5 text-center font-bold text-rose-700" style="width: 37.5%;">-${formatMoney(totals.discount)}</div>
+                        </div>
+                    `;
+                }
+                if (totals.taxPercent > 0) {
+                    rowsHtml += `
+                        <div class="flex text-[12.5px] border-b border-stone-300">
+                            <div class="flex-1 px-3 py-1.5 text-right font-semibold text-stone-600">ITBIS (${totals.taxPercent}%)</div>
+                            <div class="px-3 py-1.5 text-center font-bold text-stone-800" style="width: 37.5%;">${formatMoney(totals.taxAmount)}</div>
+                        </div>
+                    `;
+                }
+                if (totals.delivery > 0) {
+                    rowsHtml += `
+                        <div class="flex text-[12.5px] border-b border-stone-300">
+                            <div class="flex-1 px-3 py-1.5 text-right font-semibold text-stone-600">Envío / Delivery</div>
+                            <div class="px-3 py-1.5 text-center font-bold text-stone-800" style="width: 37.5%;">${formatMoney(totals.delivery)}</div>
+                        </div>
+                    `;
+                }
+                extrasBox.innerHTML = rowsHtml;
+            } else {
+                extrasBox.classList.add('hidden');
+                extrasBox.innerHTML = '';
+            }
+
+            document.getElementById('preview-total-amount').textContent = formatMoney(totals.grandTotal);
+            document.getElementById('editor-total-display').textContent = formatMoney(totals.grandTotal);
+
+            // 7. Condiciones, Agradecimiento e Incluye
+            const condList = document.getElementById('preview-conditions-list');
+            condList.innerHTML = '';
+            const condLines = (invoiceState.conditions || '').split('\n').map(l => l.trim()).filter(Boolean);
+            condLines.forEach(line => {
+                const li = document.createElement('li');
+                li.className = 'flex items-start gap-1.5';
+                li.innerHTML = `<span class="font-bold leading-snug">•</span><span>${escapeHtml(line.replace(/^[•\-*]\s*/, ''))}</span>`;
+                condList.appendChild(li);
+            });
+
+            document.getElementById('preview-thankyou').textContent = invoiceState.thankyou || '';
+            document.getElementById('preview-includes-text').textContent = invoiceState.includesText || '';
+            document.getElementById('preview-includes-slogan').textContent = invoiceState.includesSlogan || '';
+
+            // 8. Pie de página
+            document.getElementById('preview-footer-phone-1').textContent = brandState.phone1 || '';
+            document.getElementById('preview-footer-phone-2').textContent = brandState.phone2 || '';
+            document.getElementById('preview-footer-instagram').textContent = brandState.instagram || '';
+            document.getElementById('preview-footer-location').textContent = brandState.footerLocation || '';
+            document.getElementById('preview-footer-tagline').textContent = brandState.footerTagline || '';
+
+            // Guardar estado actual automáticamente
+            saveToStorage(STORAGE_KEYS.CURRENT_STATE, invoiceState);
+            saveToStorage(STORAGE_KEYS.BRAND, brandState);
+
+            // Reajustar escala de la vista previa para evitar cortes o scroll horizontal
+            requestAnimationFrame(updatePreviewScale);
+        }
+
+        /* =====================================================================
+           RENDERIZADO DE CONTROLES DEL EDITOR DE PRODUCTOS Y CATÁLOGO
+           ===================================================================== */
+        function renderQuickCatalog() {
+            const container = document.getElementById('quick-catalog-buttons');
+            container.innerHTML = '';
+            QUICK_CATALOG.forEach(preset => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'px-2.5 py-1.5 rounded-lg bg-white hover:bg-[#2f4b1d] hover:text-white border border-[#c5d7ba] text-[11.5px] font-semibold text-stone-700 transition cursor-pointer shadow-2xs';
+                btn.textContent = `+ ${preset.name}`;
+                btn.addEventListener('click', () => {
+                    invoiceState.items.push({
+                        id: cryptoId(),
+                        quantity: preset.qty,
+                        qtyUnit: preset.qtyUnit,
+                        name: preset.name,
+                        subtitle: preset.subtitle,
+                        priceMode: preset.priceMode,
+                        basePrice: preset.basePrice,
+                        icon: preset.icon,
+                        customImage: ''
+                    });
+                    renderItemsEditor();
+                    renderInvoicePreview();
+                    showToast(`${preset.name} agregado a la factura`);
+                });
+                container.appendChild(btn);
+            });
+        }
+
+        function renderItemsEditor() {
+            const container = document.getElementById('items-editor-list');
+            container.innerHTML = '';
+
+            if (invoiceState.items.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-6 px-4 rounded-xl border-2 border-dashed border-stone-300 text-stone-500 text-xs">
+                        No hay productos en esta factura. Usa el menú rápido o haz clic en "Agregar Línea".
+                    </div>
+                `;
+                return;
+            }
+
+            invoiceState.items.forEach((item, index) => {
+                const { unitPrice, subtotal } = calculateItem(item);
+                const card = document.createElement('div');
+                card.className = 'rounded-xl border border-stone-200 bg-white p-3.5 shadow-2xs space-y-2.5';
+
+                const iconOptions = Object.entries(PRODUCT_ICONS).map(([key, val]) =>
+                    `<option value="${key}" ${item.icon === key ? 'selected' : ''}>${val.label}</option>`
+                ).join('');
+
+                card.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-stone-100">
+                        <span class="text-xs font-bold text-[#2f4b1d]">Producto #${index + 1}</span>
+                        <div class="flex items-center gap-1">
+                            <span class="text-xs font-bold text-stone-700 mr-1.5">${formatMoney(subtotal)}</span>
+                            <button type="button" data-action="up" class="p-1 rounded-lg hover:bg-stone-100 text-stone-500 disabled:opacity-30 cursor-pointer" ${index === 0 ? 'disabled' : ''} title="Subir">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="18 15 12 9 6 15"></polyline></svg>
+                            </button>
+                            <button type="button" data-action="down" class="p-1 rounded-lg hover:bg-stone-100 text-stone-500 disabled:opacity-30 cursor-pointer" ${index === invoiceState.items.length - 1 ? 'disabled' : ''} title="Bajar">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </button>
+                            <button type="button" data-action="delete" class="p-1 rounded-lg hover:bg-rose-50 text-rose-600 cursor-pointer" title="Eliminar producto">
+                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-2">
+                        <div class="col-span-6">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Nombre</label>
+                            <input data-field="name" type="text" value="${escapeAttr(item.name)}" class="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div class="col-span-6">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Sabores / Detalle</label>
+                            <input data-field="subtitle" type="text" value="${escapeAttr(item.subtitle)}" class="w-full rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="Ej: (pollo, queso y res)">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-2">
+                        <div class="col-span-3">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Cantidad</label>
+                            <input data-field="quantity" type="number" min="0" step="1" value="${item.quantity}" class="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Medida</label>
+                            <input data-field="qtyUnit" type="text" value="${escapeAttr(item.qtyUnit)}" class="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]" placeholder="unidades">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Precio Base</label>
+                            <input data-field="basePrice" type="number" min="0" step="0.01" value="${item.basePrice}" class="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                        </div>
+                        <div class="col-span-3">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Tarifa</label>
+                            <select data-field="priceMode" class="w-full rounded-lg border border-stone-300 px-1.5 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                                <option value="docena" ${item.priceMode === 'docena' ? 'selected' : ''}>Por docena</option>
+                                <option value="unidad" ${item.priceMode === 'unidad' ? 'selected' : ''}>Por unidad</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-12 gap-2 items-center pt-1">
+                        <div class="col-span-6">
+                            <label class="block text-[11px] font-semibold text-stone-500 mb-0.5">Ilustración</label>
+                            <select data-field="icon" class="w-full rounded-lg border border-stone-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-[#2f4b1d]">
+                                ${iconOptions}
+                            </select>
+                        </div>
+                        <div class="col-span-6 flex items-end justify-between gap-1.5 pt-4">
+                            <label class="flex-1 text-center px-2 py-1.5 rounded-lg bg-stone-100 hover:bg-stone-200 text-stone-700 text-[11px] font-semibold cursor-pointer transition truncate">
+                                ${item.customImage ? 'Cambiar Foto' : 'Subir Foto'}
+                                <input data-action="upload-img" type="file" accept="image/*" class="hidden">
+                            </label>
+                            ${item.customImage ? `<button type="button" data-action="clear-img" class="px-2 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold cursor-pointer" title="Quitar foto">✕</button>` : ''}
+                        </div>
+                    </div>
+                    <div class="text-[11px] text-stone-500 flex justify-between pt-0.5">
+                        <span>Unitario: <strong>${formatMoney(unitPrice)}</strong></span>
+                        <span>Subtotal: <strong class="text-[#2f4b1d]">${formatMoney(subtotal)}</strong></span>
+                    </div>
+                `;
+
+                // Eventos de campos de texto/números/select
+                card.querySelectorAll('[data-field]').forEach(el => {
+                    const field = el.dataset.field;
+                    const eventType = el.tagName === 'SELECT' ? 'change' : 'input';
+                    el.addEventListener(eventType, (e) => {
+                        if (field === 'quantity' || field === 'basePrice') {
+                            item[field] = parseFloat(e.target.value) || 0;
+                        } else {
+                            item[field] = e.target.value;
+                        }
+                        renderInvoicePreview();
+                        // Actualizar mini-totales dentro de esta tarjeta sin perder foco
+                        const calc = calculateItem(item);
+                        const summaryRow = card.querySelector('.text-\\[11px\\].text-stone-500.flex');
+                        if (summaryRow) {
+                            summaryRow.innerHTML = `<span>Unitario: <strong>${formatMoney(calc.unitPrice)}</strong></span><span>Subtotal: <strong class="text-[#2f4b1d]">${formatMoney(calc.subtotal)}</strong></span>`;
+                        }
+                        const headerTotal = card.querySelector('.text-xs.font-bold.text-stone-700.mr-1\\.5');
+                        if (headerTotal) headerTotal.textContent = formatMoney(calc.subtotal);
+                    });
+                });
+
+                // Subir imagen personalizada para un producto
+                const uploadInput = card.querySelector('[data-action="upload-img"]');
+                if (uploadInput) {
+                    uploadInput.addEventListener('change', (e) => {
+                        const file = e.target.files[0];
+                        if (!file) return;
+                        readImageFileResized(file, 220, (dataUrl) => {
+                            item.customImage = dataUrl;
+                            renderItemsEditor();
+                            renderInvoicePreview();
+                            showToast('Imagen del producto actualizada');
+                        });
+                    });
+                }
+
+                // Quitar imagen personalizada
+                const clearImgBtn = card.querySelector('[data-action="clear-img"]');
+                if (clearImgBtn) {
+                    clearImgBtn.addEventListener('click', () => {
+                        item.customImage = '';
+                        renderItemsEditor();
+                        renderInvoicePreview();
+                    });
+                }
+
+                // Botones de reordenar y eliminar
+                card.querySelector('[data-action="up"]').addEventListener('click', () => {
+                    if (index > 0) {
+                        [invoiceState.items[index - 1], invoiceState.items[index]] = [invoiceState.items[index], invoiceState.items[index - 1]];
+                        renderItemsEditor();
+                        renderInvoicePreview();
+                    }
+                });
+
+                card.querySelector('[data-action="down"]').addEventListener('click', () => {
+                    if (index < invoiceState.items.length - 1) {
+                        [invoiceState.items[index + 1], invoiceState.items[index]] = [invoiceState.items[index], invoiceState.items[index + 1]];
+                        renderItemsEditor();
+                        renderInvoicePreview();
+                    }
+                });
+
+                card.querySelector('[data-action="delete"]').addEventListener('click', () => {
+                    invoiceState.items.splice(index, 1);
+                    renderItemsEditor();
+                    renderInvoicePreview();
+                    showToast('Producto eliminado');
+                });
+
+                container.appendChild(card);
+            });
+        }
+
+        /* =====================================================================
+           HISTORIAL LOCAL DE FACTURAS
+           ===================================================================== */
+        function renderHistoryList() {
+            const container = document.getElementById('history-list');
+            const badge = document.getElementById('history-count-badge');
+            badge.textContent = invoiceHistory.length;
+            container.innerHTML = '';
+
+            if (invoiceHistory.length === 0) {
+                container.innerHTML = `
+                    <div class="text-center py-8 px-4 rounded-xl border-2 border-dashed border-stone-300 text-stone-500 text-xs">
+                        Aún no tienes facturas guardadas en el historial.<br>Pulsa <strong>Guardar</strong> para archivar la factura actual.
+                    </div>
+                `;
+                return;
+            }
+
+            invoiceHistory.forEach((entry, idx) => {
+                const div = document.createElement('div');
+                div.className = 'rounded-xl border border-stone-200 bg-white p-3 shadow-2xs flex items-center justify-between gap-2';
+                div.innerHTML = `
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-[#eef5e9] text-[#2f4b1d]">${escapeHtml(entry.data.docType || 'FACTURA')}</span>
+                            <span class="text-xs font-mono font-semibold text-stone-500">${escapeHtml(entry.data.invoiceNo || '')}</span>
+                        </div>
+                        <p class="text-sm font-bold text-stone-800 truncate mt-0.5">${escapeHtml(entry.data.clientName || 'Sin cliente')}</p>
+                        <p class="text-[11px] text-stone-500">${formatSpanishDate(entry.data.date)} • <strong class="text-[#2f4b1d]">${formatMoney(entry.total)}</strong></p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" data-load="${idx}" class="px-2.5 py-1.5 rounded-lg bg-[#2f4b1d] hover:bg-[#3f6327] text-white text-xs font-semibold cursor-pointer">Cargar</button>
+                        <button type="button" data-del="${idx}" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 cursor-pointer" title="Eliminar">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path></svg>
+                        </button>
+                    </div>
+                `;
+
+                div.querySelector(`[data-load="${idx}"]`).addEventListener('click', () => {
+                    invoiceState = JSON.parse(JSON.stringify(entry.data));
+                    syncAllInputsFromState();
+                    renderItemsEditor();
+                    renderInvoicePreview();
+                    showToast(`Factura ${invoiceState.invoiceNo} cargada`);
+                });
+
+                div.querySelector(`[data-del="${idx}"]`).addEventListener('click', () => {
+                    openConfirmModal(
+                        'Eliminar del historial',
+                        `¿Deseas eliminar la factura ${entry.data.invoiceNo} de ${entry.data.clientName}?`,
+                        () => {
+                            invoiceHistory.splice(idx, 1);
+                            saveToStorage(STORAGE_KEYS.HISTORY, invoiceHistory);
+                            renderHistoryList();
+                            showToast('Factura eliminada del historial');
+                        }
+                    );
+                });
+
+                container.appendChild(div);
+            });
+        }
+
+        function saveCurrentToHistory() {
+            const totals = calculateTotals();
+            const snapshot = {
+                savedAt: new Date().toISOString(),
+                total: totals.grandTotal,
+                data: JSON.parse(JSON.stringify(invoiceState))
+            };
+
+            // Reemplazar si ya existe el mismo número de factura o insertar al principio
+            const existingIdx = invoiceHistory.findIndex(h => h.data.invoiceNo === invoiceState.invoiceNo);
+            if (existingIdx >= 0) {
+                invoiceHistory[existingIdx] = snapshot;
+            } else {
+                invoiceHistory.unshift(snapshot);
+            }
+            if (invoiceHistory.length > 50) invoiceHistory.pop();
+
+            saveToStorage(STORAGE_KEYS.HISTORY, invoiceHistory);
+            renderHistoryList();
+            showToast(`Factura ${invoiceState.invoiceNo} guardada en el historial`);
+        }
+
+        // Genera número de factura consecutivo basado en la fecha: YYYY-MMDD-001
+        function generateAutoInvoiceNumber(isoDate) {
+            const cleanDate = isoDate || new Date().toISOString().slice(0, 10);
+            const [y, m, d] = cleanDate.split('-');
+            const prefix = `${y}-${m}${d}-`;
+
+            let maxSeq = 0;
+            const checkNo = (numStr) => {
+                if (typeof numStr === 'string' && numStr.startsWith(prefix)) {
+                    const seq = parseInt(numStr.slice(prefix.length), 10);
+                    if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+                }
+            };
+
+            invoiceHistory.forEach(h => checkNo(h.data.invoiceNo));
+            checkNo(invoiceState.invoiceNo);
+
+            const nextSeq = String(maxSeq + 1).padStart(3, '0');
+            return `${prefix}${nextSeq}`;
+        }
+
+        /* =====================================================================
+           EXPORTACIÓN DE ALTA PRECISIÓN (PNG, JPG, PDF E IMPRESIÓN)
+           Clona la hoja en tamaño real (800px sin escala) fuera de pantalla
+           para garantizar captura perfecta en celulares, tablets y PC.
+           ===================================================================== */
+        async function captureInvoiceCanvas() {
+            if (typeof html2canvas === 'undefined') {
+                throw new Error('La librería html2canvas no terminó de cargar. Verifica tu conexión.');
+            }
+
+            // Esperar a que todas las fuentes de Google estén listas
+            if (document.fonts && document.fonts.ready) {
+                await document.fonts.ready;
+            }
+
+            const original = document.getElementById('invoice-sheet');
+            const clone = original.cloneNode(true);
+            clone.classList.remove('invoice-preview-shadow');
+            clone.style.boxShadow = 'none';
+            clone.style.margin = '0';
+
+            // Contenedor temporal oculto en escala 1:1
+            const host = document.createElement('div');
+            host.style.position = 'fixed';
+            host.style.left = '-10000px';
+            host.style.top = '0';
+            host.style.width = '800px';
+            host.style.zIndex = '-1';
+            host.style.background = '#ffffff';
+            host.appendChild(clone);
+            document.body.appendChild(host);
+
+            try {
+                // Breve pausa para asegurar el layout del DOM clonado
+                await new Promise(resolve => setTimeout(resolve, 120));
+
+                const canvas = await html2canvas(clone, {
+                    scale: 2.5,
+                    useCORS: true,
+                    allowTaint: true,
+                    backgroundColor: '#ffffff',
+                    logging: false,
+                    width: 800,
+                    height: clone.scrollHeight,
+                    windowWidth: 800,
+                    windowHeight: clone.scrollHeight
+                });
+                return canvas;
+            } finally {
+                document.body.removeChild(host);
+            }
+        }
+
+        function buildExportFilename(ext) {
+            const safeBrand = (brandState.brandName || 'TodoPopi').replace(/[^a-zA-Z0-9_-]/g, '');
+            const safeNo = (invoiceState.invoiceNo || '001').replace(/[^a-zA-Z0-9_-]/g, '');
+            const safeClient = (invoiceState.clientName || 'Cliente').trim().slice(0, 20).replace(/[^a-zA-Z0-9_-]/g, '_');
+            return `${invoiceState.docType || 'Factura'}-${safeBrand}-${safeNo}-${safeClient}.${ext}`;
+        }
+
+        async function exportAsImage(format = 'png') {
+            showExportLoader(`Generando imagen ${format.toUpperCase()} en alta definición...`);
+            try {
+                const canvas = await captureInvoiceCanvas();
+                const mime = format === 'jpg' ? 'image/jpeg' : 'image/png';
+                const quality = format === 'jpg' ? 0.96 : 1.0;
+                const dataUrl = canvas.toDataURL(mime, quality);
+
+                const link = document.createElement('a');
+                link.download = buildExportFilename(format);
+                link.href = dataUrl;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                showToast(`Factura exportada en ${format.toUpperCase()} exitosamente`);
+            } catch (err) {
+                console.error('Error exportando imagen:', err);
+                showToast('Error al exportar la imagen. Intenta nuevamente.', true);
+            } finally {
+                hideExportLoader();
+            }
+        }
+
+        async function exportAsPdf() {
+            showExportLoader('Generando documento PDF profesional...');
+            try {
+                if (!window.jspdf || !window.jspdf.jsPDF) {
+                    throw new Error('La librería jsPDF no está disponible.');
+                }
+
+                const canvas = await captureInvoiceCanvas();
+                const imgData = canvas.toDataURL('image/jpeg', 0.96);
+
+                // Crear PDF adaptado exactamente a la proporción de la factura (sin márgenes blancos indeseados)
+                const { jsPDF } = window.jspdf;
+                const pdfWidth = 210; // mm (ancho A4)
+                const pdfHeight = (canvas.height * pdfWidth) / canvas.width;
+
+                const pdf = new jsPDF({
+                    orientation: 'portrait',
+                    unit: 'mm',
+                    format: [pdfWidth, pdfHeight]
+                });
+
+                pdf.addImage(imgData, 'JPEG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+                pdf.save(buildExportFilename('pdf'));
+
+                showToast('Factura exportada en PDF exitosamente');
+            } catch (err) {
+                console.error('Error exportando PDF:', err);
+                showToast('Error al generar el PDF. Intenta nuevamente.', true);
+            } finally {
+                hideExportLoader();
+            }
+        }
+
+        function printInvoice() {
+            try {
+                const mount = document.getElementById('print-mount');
+                const original = document.getElementById('invoice-sheet');
+                mount.innerHTML = '';
+                const clone = original.cloneNode(true);
+                clone.classList.remove('invoice-preview-shadow');
+                mount.appendChild(clone);
+                window.print();
+            } catch (err) {
+                console.error('Error al imprimir:', err);
+                showToast('No se pudo abrir la ventana de impresión.', true);
+            }
+        }
+
+        /* =====================================================================
+           UTILIDADES DE INTERFAZ: ESCALA RESPONSIVA, IMÁGENES, TOASTS Y MODALES
+           ===================================================================== */
+        function updatePreviewScale() {
+            const panel = document.getElementById('preview-panel');
+            const outer = document.getElementById('preview-scale-outer');
+            const inner = document.getElementById('preview-scale-inner');
+            const sheet = document.getElementById('invoice-sheet');
+            const zoomLabel = document.getElementById('zoom-indicator');
+
+            if (!panel || panel.classList.contains('hidden')) return;
+
+            const availableWidth = Math.max(280, panel.clientWidth - 36);
+            const scale = Math.min(1, availableWidth / 800);
+            const realHeight = sheet.offsetHeight || 1090;
+
+            inner.style.transform = `scale(${scale})`;
+            outer.style.width = `${Math.round(800 * scale)}px`;
+            outer.style.height = `${Math.round(realHeight * scale)}px`;
+
+            if (zoomLabel) {
+                zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+            }
+        }
+
+        // Redimensionar imágenes subidas por el usuario para ahorrar espacio en localStorage
+        function readImageFileResized(file, maxSize, callback) {
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    let { width, height } = img;
+                    if (width > maxSize || height > maxSize) {
+                        if (width > height) {
+                            height = Math.round((height * maxSize) / width);
+                            width = maxSize;
+                        } else {
+                            width = Math.round((width * maxSize) / height);
+                            height = maxSize;
+                        }
+                    }
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+                    callback(canvas.toDataURL('image/png'));
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function showExportLoader(message) {
+            document.getElementById('export-loader-text').textContent = message;
+            const el = document.getElementById('export-loader');
+            el.classList.remove('hidden');
+            el.classList.add('flex');
+        }
+
+        function hideExportLoader() {
+            const el = document.getElementById('export-loader');
+            el.classList.add('hidden');
+            el.classList.remove('flex');
+        }
+
+        function showToast(message, isError = false) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold text-white transition-all duration-300 transform translate-y-2 opacity-0 ${
+                isError ? 'bg-rose-700' : 'bg-[#1c2e11] border border-[#5f8d38]'
+            }`;
+            toast.textContent = message;
+            container.appendChild(toast);
+
+            requestAnimationFrame(() => {
+                toast.classList.remove('translate-y-2', 'opacity-0');
+            });
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        let pendingModalConfirm = null;
+        function openConfirmModal(title, message, onConfirm) {
+            document.getElementById('modal-title').textContent = title;
+            document.getElementById('modal-message').textContent = message;
+            pendingModalConfirm = onConfirm;
+            const modal = document.getElementById('custom-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeConfirmModal() {
+            const modal = document.getElementById('custom-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+            pendingModalConfirm = null;
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function escapeAttr(str) {
+            return escapeHtml(str).replace(/'/g, '&#39;');
+        }
+
+        /* =====================================================================
+           SINCRONIZACIÓN DE INPUTS DEL FORMULARIO CON EL ESTADO
+           ===================================================================== */
+        function syncAllInputsFromState() {
+            // Datos de factura
+            document.getElementById('input-doc-type').value = invoiceState.docType;
+            document.getElementById('input-doc-num-label').value = invoiceState.docNumLabel;
+            document.getElementById('input-client-name').value = invoiceState.clientName;
+            document.getElementById('input-client-location').value = invoiceState.clientLocation;
+            document.getElementById('input-date').value = invoiceState.date;
+            document.getElementById('input-invoice-no').value = invoiceState.invoiceNo;
+            document.getElementById('input-greeting-1').value = invoiceState.greeting1;
+            document.getElementById('input-greeting-2').value = invoiceState.greeting2;
+            document.getElementById('input-conditions').value = invoiceState.conditions;
+            document.getElementById('input-thankyou').value = invoiceState.thankyou;
+            document.getElementById('input-includes').value = invoiceState.includesText;
+            document.getElementById('input-includes-slogan').value = invoiceState.includesSlogan;
+            document.getElementById('input-delivery').value = invoiceState.delivery || 0;
+            document.getElementById('input-discount').value = invoiceState.discount || 0;
+            document.getElementById('input-tax').value = invoiceState.taxPercent || 0;
+
+            // Datos de marca
+            document.getElementById('input-brand-name').value = brandState.brandName;
+            document.getElementById('input-currency').value = brandState.currency;
+            document.getElementById('input-arc-top').value = brandState.arcTop;
+            document.getElementById('input-arc-bottom').value = brandState.arcBottom;
+            document.getElementById('input-phone-1').value = brandState.phone1;
+            document.getElementById('input-phone-2').value = brandState.phone2;
+            document.getElementById('input-instagram').value = brandState.instagram;
+            document.getElementById('input-brand-color').value = brandState.brandColor;
+            document.getElementById('brand-color-hex').textContent = brandState.brandColor;
+            document.getElementById('input-footer-location').value = brandState.footerLocation;
+            document.getElementById('input-footer-tagline').value = brandState.footerTagline;
+
+            const clearLogoBtn = document.getElementById('btn-clear-custom-logo');
+            if (brandState.customLogoDataUrl) {
+                clearLogoBtn.classList.remove('hidden');
+            } else {
+                clearLogoBtn.classList.add('hidden');
+            }
+        }
+
+        function bindEventListeners() {
+            // Enlace directo de campos de factura
+            const invoiceBindings = [
+                ['input-doc-type', 'docType', 'change'],
+                ['input-doc-num-label', 'docNumLabel', 'input'],
+                ['input-client-name', 'clientName', 'input'],
+                ['input-client-location', 'clientLocation', 'input'],
+                ['input-date', 'date', 'input'],
+                ['input-invoice-no', 'invoiceNo', 'input'],
+                ['input-greeting-1', 'greeting1', 'input'],
+                ['input-greeting-2', 'greeting2', 'input'],
+                ['input-conditions', 'conditions', 'input'],
+                ['input-thankyou', 'thankyou', 'input'],
+                ['input-includes', 'includesText', 'input'],
+                ['input-includes-slogan', 'includesSlogan', 'input'],
+                ['input-delivery', 'delivery', 'input', true],
+                ['input-discount', 'discount', 'input', true],
+                ['input-tax', 'taxPercent', 'input', true]
+            ];
+
+            invoiceBindings.forEach(([id, prop, evt, isNum]) => {
+                const el = document.getElementById(id);
+                el.addEventListener(evt, (e) => {
+                    invoiceState[prop] = isNum ? (parseFloat(e.target.value) || 0) : e.target.value;
+                    // Actualizar automáticamente etiqueta de número si cambia tipo de documento
+                    if (prop === 'docType') {
+                        invoiceState.docNumLabel = `${e.target.value} NO.:`;
+                        document.getElementById('input-doc-num-label').value = invoiceState.docNumLabel;
+                    }
+                    renderInvoicePreview();
+                });
+            });
+
+            // Enlace directo de campos de marca
+            const brandBindings = [
+                ['input-brand-name', 'brandName', 'input'],
+                ['input-currency', 'currency', 'change'],
+                ['input-arc-top', 'arcTop', 'input'],
+                ['input-arc-bottom', 'arcBottom', 'input'],
+                ['input-phone-1', 'phone1', 'input'],
+                ['input-phone-2', 'phone2', 'input'],
+                ['input-instagram', 'instagram', 'input'],
+                ['input-brand-color', 'brandColor', 'input'],
+                ['input-footer-location', 'footerLocation', 'input'],
+                ['input-footer-tagline', 'footerTagline', 'input']
+            ];
+
+            brandBindings.forEach(([id, prop, evt]) => {
+                const el = document.getElementById(id);
+                el.addEventListener(evt, (e) => {
+                    brandState[prop] = e.target.value;
+                    if (prop === 'brandColor') {
+                        document.getElementById('brand-color-hex').textContent = e.target.value;
+                    }
+                    renderInvoicePreview();
+                    if (prop === 'currency') renderItemsEditor();
+                });
+            });
+
+            // Subir logo personalizado
+            document.getElementById('input-custom-logo').addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                readImageFileResized(file, 500, (dataUrl) => {
+                    brandState.customLogoDataUrl = dataUrl;
+                    document.getElementById('btn-clear-custom-logo').classList.remove('hidden');
+                    renderInvoicePreview();
+                    showToast('Logo personalizado cargado');
+                });
+            });
+
+            document.getElementById('btn-clear-custom-logo').addEventListener('click', () => {
+                brandState.customLogoDataUrl = '';
+                document.getElementById('input-custom-logo').value = '';
+                document.getElementById('btn-clear-custom-logo').classList.add('hidden');
+                renderInvoicePreview();
+                showToast('Usando logo TodoPopi integrado');
+            });
+
+            // Restaurar marca TodoPopi original
+            document.getElementById('btn-reset-brand').addEventListener('click', () => {
+                openConfirmModal(
+                    'Restaurar marca TodoPopi',
+                    '¿Deseas restaurar el logo, teléfonos, colores y datos originales de TodoPopi?',
+                    () => {
+                        brandState = getDefaultBrand();
+                        syncAllInputsFromState();
+                        renderInvoicePreview();
+                        showToast('Marca TodoPopi restaurada');
+                    }
+                );
+            });
+
+            // Auto-generar número de factura
+            document.getElementById('btn-auto-number').addEventListener('click', () => {
+                invoiceState.invoiceNo = generateAutoInvoiceNumber(invoiceState.date);
+                document.getElementById('input-invoice-no').value = invoiceState.invoiceNo;
+                renderInvoicePreview();
+                showToast(`Número actualizado a ${invoiceState.invoiceNo}`);
+            });
+
+            // Agregar nueva línea de producto
+            document.getElementById('btn-add-item').addEventListener('click', () => {
+                invoiceState.items.push({
+                    id: cryptoId(),
+                    quantity: 12,
+                    qtyUnit: 'unidades',
+                    name: 'Nuevo Producto',
+                    subtitle: '',
+                    priceMode: 'docena',
+                    basePrice: 450,
+                    icon: 'pastelitos',
+                    customImage: ''
+                });
+                renderItemsEditor();
+                renderInvoicePreview();
+            });
+
+            // Nueva factura rápida (mantiene marca, asigna fecha actual y consecutivo)
+            document.getElementById('btn-new-invoice').addEventListener('click', () => {
+                openConfirmModal(
+                    'Crear nueva factura',
+                    'Se preparará una nueva factura con la fecha de hoy y el siguiente número consecutivo. ¿Deseas continuar?',
+                    () => {
+                        const today = new Date().toISOString().slice(0, 10);
+                        const nextNo = generateAutoInvoiceNumber(today);
+                        const fresh = getDefaultInvoiceState();
+                        fresh.date = today;
+                        fresh.invoiceNo = nextNo;
+                        fresh.clientName = '';
+                        fresh.clientLocation = brandState.footerLocation || 'San Cristóbal, R.D.';
+                        invoiceState = fresh;
+                        syncAllInputsFromState();
+                        renderItemsEditor();
+                        renderInvoicePreview();
+                        showToast(`Nueva factura ${nextNo} lista`);
+                    }
+                );
+            });
+
+            // Guardar historial
+            document.getElementById('btn-save-history').addEventListener('click', saveCurrentToHistory);
+            document.getElementById('btn-save-history-2').addEventListener('click', saveCurrentToHistory);
+
+            // Exportaciones
+            document.getElementById('btn-export-png').addEventListener('click', () => exportAsImage('png'));
+            document.getElementById('btn-export-jpg').addEventListener('click', () => exportAsImage('jpg'));
+            document.getElementById('btn-export-pdf').addEventListener('click', exportAsPdf);
+            document.getElementById('btn-print').addEventListener('click', printInvoice);
+
+            // Pestañas del panel editor
+            document.querySelectorAll('.editor-tab-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.dataset.tab;
+                    document.querySelectorAll('.editor-tab-btn').forEach(b => {
+                        b.classList.remove('bg-[#2f4b1d]', 'text-white', 'shadow-sm');
+                        b.classList.add('text-stone-600', 'hover:bg-stone-200/70');
+                    });
+                    btn.classList.add('bg-[#2f4b1d]', 'text-white', 'shadow-sm');
+                    btn.classList.remove('text-stone-600', 'hover:bg-stone-200/70');
+
+                    document.querySelectorAll('.editor-tab-content').forEach(c => c.classList.add('hidden'));
+                    document.getElementById(`tab-${target}`).classList.remove('hidden');
+                });
+            });
+
+            // Alternar Editor / Vista Previa en móviles
+            const mobileEditorBtn = document.getElementById('mobile-tab-editor');
+            const mobilePreviewBtn = document.getElementById('mobile-tab-preview');
+            const editorPanel = document.getElementById('editor-panel');
+            const previewPanel = document.getElementById('preview-panel');
+
+            mobileEditorBtn.addEventListener('click', () => {
+                editorPanel.classList.remove('hidden');
+                previewPanel.classList.add('hidden');
+                previewPanel.classList.remove('flex');
+                mobileEditorBtn.classList.add('text-white', 'border-[#8bc34a]');
+                mobileEditorBtn.classList.remove('text-white/65', 'border-transparent');
+                mobilePreviewBtn.classList.remove('text-white', 'border-[#8bc34a]');
+                mobilePreviewBtn.classList.add('text-white/65', 'border-transparent');
+            });
+
+            mobilePreviewBtn.addEventListener('click', () => {
+                editorPanel.classList.add('hidden');
+                previewPanel.classList.remove('hidden');
+                previewPanel.classList.add('flex');
+                mobilePreviewBtn.classList.add('text-white', 'border-[#8bc34a]');
+                mobilePreviewBtn.classList.remove('text-white/65', 'border-transparent');
+                mobileEditorBtn.classList.remove('text-white', 'border-[#8bc34a]');
+                mobileEditorBtn.classList.add('text-white/65', 'border-transparent');
+                requestAnimationFrame(updatePreviewScale);
+            });
+
+            // Modal de confirmación
+            document.getElementById('modal-cancel').addEventListener('click', closeConfirmModal);
+            document.getElementById('modal-confirm').addEventListener('click', () => {
+                const fn = pendingModalConfirm;
+                closeConfirmModal();
+                if (typeof fn === 'function') fn();
+            });
+
+            // Reescalar vista previa al cambiar tamaño de pantalla
+            window.addEventListener('resize', () => {
+                if (window.innerWidth >= 1024) {
+                    editorPanel.classList.remove('hidden');
+                    previewPanel.classList.remove('hidden');
+                    previewPanel.classList.add('flex');
+                }
+                updatePreviewScale();
+            });
+        }
+
+        /* =====================================================================
+           INICIALIZACIÓN DE LA APLICACIÓN
+           ===================================================================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            syncAllInputsFromState();
+            renderQuickCatalog();
+            renderItemsEditor();
+            renderHistoryList();
+            bindEventListeners();
+            renderInvoicePreview();
+
+            // Reajustar vista previa cuando las fuentes de Google terminen de cargar
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(() => {
+                    renderInvoicePreview();
+                    updatePreviewScale();
+                });
+            }
+        });
+    </script>
+</body>
+</html>
+```
